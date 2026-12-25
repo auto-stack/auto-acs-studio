@@ -2,6 +2,19 @@
 
 [产品首页](../../README.md) · [应用设计](../design/01-acs-studio.md) · [跨仓登记与交接](https://github.com/auto-stack/auto-os/blob/main/docs/plans/acs-studio/README.md) · [归档](archive/) · [规范](../specs/README.md)
 
+## v0.6 应用计划
+
+Spark 于 2026-12-26 在 [5bbbb993ff](https://github.com/auto-stack/auto-acs-studio/commit/5bbbb993ff530edce21e0723adb90ab18d722965) 登记下列四案，共 12 项任务。表中为登记时点，执行状态以各案正文为准。
+
+| 路线与正式计划 | 名称 | 直接前置 | 下游 | 登记状态 |
+|---|---|---|---|---|
+| [ACS-17A · PLAN-001](001-acs-studio-app.md) | 独立 AutoUI 应用与离线图鉴 | [ACS-16A · auto-os/PLAN-114](https://github.com/auto-stack/auto-os/blob/main/docs/plans/114-acs-release-catalog.md) | [ACS-17B · PLAN-002](002-acs-studio-guides.md) | drafting · 0/3 |
+| [ACS-17B · PLAN-002](002-acs-studio-guides.md) | 五种接入指南与可验证示例 | [ACS-17A · PLAN-001](001-acs-studio-app.md) | [ACS-18A · PLAN-003](003-acs-studio-bricks.md) | drafting · 0/3 |
+| [ACS-18A · PLAN-003](003-acs-studio-bricks.md) | 真实 Brick 预览与页面拼装 | [ACS-17B · PLAN-002](002-acs-studio-guides.md) | [ACS-18B · PLAN-004](004-acs-studio-flows.md) | drafting · 0/3 |
+| [ACS-18B · PLAN-004](004-acs-studio-flows.md) | 事件连线、模拟试跑与草稿交换 | [ACS-18A · PLAN-003](003-acs-studio-bricks.md) | [ACS-RC · auto-os/PLAN-116](https://github.com/auto-stack/auto-os/blob/main/docs/plans/116-acs-studio-delivery.md) | drafting · 0/3 |
+
+[AutoOS PLAN-115](https://github.com/auto-stack/auto-os/blob/main/docs/plans/115-acs-local-discovery.md) 和 PLAN-001 并行交换导航样本。PLAN-004 汇总四案同版成果，与 PLAN-115 和 [auto-lang/PLAN-1465](https://github.com/auto-stack/auto-lang/blob/master/docs/plans/1465-acs-website.md) 一起交给 AutoOS PLAN-116。应用 ID 与端口由 PLAN-001 核对，本轮没有系统装配。
+
 ## 取号与修订
 
 在 Spark 主检出 `main` 同步后，从仓根运行 `bash scripts/new-plan.sh <kebab-case-slug>`。脚本独占核对活动与归档编号，在 `docs/plans/` 创建 `<NNN>-<slug>.md`，同时推进记录下一个可用编号的 `.next-id`。编号至少三位。失败时核对工作区和历史，保留已存在的文件。脚本不会提交。新稿与取号簿须同次提交。

@@ -1,6 +1,6 @@
 # 01 · ACS Studio 应用设计
 
-r1 · v0.6 设计目标 · [仓库首页](../../README.md) · [AutoOS 设计 12](https://github.com/auto-stack/auto-os/blob/main/docs/design/12-acs-capability-center.md) · [计划登记](https://github.com/auto-stack/auto-os/blob/main/docs/plans/acs-studio/README.md)
+r2 · v0.6 设计目标 · [仓库首页](../../README.md) · [AutoOS 设计 12](https://github.com/auto-stack/auto-os/blob/main/docs/design/12-acs-capability-center.md) · [本仓四项计划](../plans/README.md) · [跨仓登记](https://github.com/auto-stack/auto-os/blob/main/docs/plans/acs-studio/README.md)
 
 ## 1. 应用与系统的分工
 
@@ -13,9 +13,11 @@ ACS Studio 是 [AutoOS 系统能力体系](https://github.com/auto-stack/auto-os
 | 组件与示例 | 将实际导出、宿主限制、版本和验证记录关联到能力详情 | 保留可以阅读的说明，撤下失效的可运行标记 |
 | 用户选择的草稿 | 先校验，再将布局和字段映射载入编辑器 | 错误定位到节点或字段，保留原稿，导入不触发试跑 |
 
-中英文标题均为 **ACS Studio**。系统能力中心是中文搜索别名。应用 ID 暂拟 `acs-studio`，由 ACS-17A 核对注册冲突和 17xxx 端口。后续工程使用 `pac.at` 声明应用身份，`src/front/app.at` 组织 AutoUI 页面，`src/back/api.at` 限定本地资源及草稿读写。系统能力无需 Studio 常驻，关闭窗口不终止其他应用的下载。
+中英文标题均为 **ACS Studio**。系统能力中心是中文搜索别名。应用 ID 暂拟 `acs-studio`，由 [ACS-17A · PLAN-001](../plans/001-acs-studio-app.md) 在实现时核对注册冲突和 17xxx 端口。后续工程使用 `pac.at` 声明应用身份，`src/front/app.at` 组织 AutoUI 页面，`src/back/api.at` 限定本地资源及草稿读写。系统能力无需 Studio 常驻，关闭窗口不终止其他应用的下载。
 
 ## 2. 从查找能力到选择接入方式
+
+[ACS-17A · PLAN-001](../plans/001-acs-studio-app.md) 交付离线图鉴和定位入口，[ACS-17B · PLAN-002](../plans/002-acs-studio-guides.md) 在同一详情页提供五种指南和可验证示例。
 
 1. **打开图鉴。** 用户从 Launcher、设置或独立窗口进入。按动作、应用名、包名与旧接口名搜索，结果包括没有独立应用的能力。再次激活只切换目标条目，重复请求不重复打开窗口。未知键返回可搜索的目录，未保存的拼装草稿保持原状。
 2. **查看详情。** 宽窗并排显示目录和详情，窄窗逐层进入。返回时恢复筛选、选中项、滚动位置和焦点。由用户主动选择是否跳转到已有应用，浏览不启动业务服务或索取权限。
@@ -30,6 +32,8 @@ ACS Studio 是 [AutoOS 系统能力体系](https://github.com/auto-stack/auto-os
 | UI Brick | 实际组件导出、属性、事件、回调、尺寸和状态变体 |
 
 ## 3. 拼装台
+
+[ACS-18A · PLAN-003](../plans/003-acs-studio-bricks.md) 交付真实组件预览和布局模型，[ACS-18B · PLAN-004](../plans/004-acs-studio-flows.md) 在此基础上交付字段连线、模拟试跑和草稿交换。
 
 **页面布局和操作流程可分别编辑。** 按钮、进度和列表可以展示同一项下载能力。给同一组件放入两个实例时，各自持有独立状态。选择实例后可通过键盘放置、换区、重排、删除和撤销。移动组件保留事件绑定，删除组件时明确指出受影响的连线。
 
@@ -49,4 +53,4 @@ ACS Studio 是 [AutoOS 系统能力体系](https://github.com/auto-stack/auto-os
 
 试跑不读取个人剪贴板，不采集屏幕，不写真实笔记，不发起下载或安装。用户可主动复制示例、选择草稿文件并保存。草稿不携带授权、个人数据、主机绝对路径或可执行代码。工程生成、工程改写和真实业务执行保留给 ACS-19。
 
-[OS-116](https://github.com/auto-stack/auto-os/blob/main/docs/plans/116-acs-studio-delivery.md) 负责复验随包资源、真实桌面入口、断网、升级与回滚。验收时区分真实组件交互、样本执行和实际系统能力，也要分别记录每个目标平台的结果。
+应用四案已在 [5bbbb993ff](https://github.com/auto-stack/auto-acs-studio/commit/5bbbb993ff530edce21e0723adb90ab18d722965) 登记，均未实施。由 PLAN-004 汇总应用交付，同 [OS-115](https://github.com/auto-stack/auto-os/blob/main/docs/plans/115-acs-local-discovery.md) 和 [官网 PLAN-1465](https://github.com/auto-stack/auto-lang/blob/master/docs/plans/1465-acs-website.md) 一并交接。[OS-116](https://github.com/auto-stack/auto-os/blob/main/docs/plans/116-acs-studio-delivery.md) 负责复验随包资源、真实桌面入口、断网、升级与回滚。验收时区分真实组件交互、样本执行和实际系统能力，也要分别记录每个目标平台的结果。
