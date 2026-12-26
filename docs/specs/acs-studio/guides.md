@@ -1,6 +1,6 @@
 # Spec: ACS Studio 五种接入指南与可验证示例
 
-状态：实施验收中（[PLAN-002](../../plans/002-acs-studio-guides.md) · ACS-17B）
+状态：已交付（[PLAN-002](../../plans/archive/002-acs-studio-guides.md) · ACS-17B · `32190fc` · Spark Linux ARM64 ACE / Vue 双轨实测）
 前置依赖：[ACS Studio 离线图鉴与独立应用契约](gallery.md)（PLAN-001）
 
 ## 1. 五栏接入矩阵与可运行判定（AC-01）

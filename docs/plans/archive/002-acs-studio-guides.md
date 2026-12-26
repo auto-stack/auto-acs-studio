@@ -1,7 +1,7 @@
 ---
 roadmap_id: ACS-17B
 plan_id: PLAN-002
-status: execution_done
+status: archived
 feature_name: acs-studio-guides
 author: [Codex]
 created_at: 2026-12-26
@@ -91,6 +91,9 @@ work 逐项提交验证结果，review 独立复核，merge 按冻结提交确�
 - 2026-12-25 · [原始范围与验收基线](https://github.com/auto-stack/auto-os/blob/6954e4909f99ecd58504c6b84e98fceae88d5820/docs/plans/acs-studio/ACS-17B-guides.md)，2026-12-26 按 §4 交接稿转入本仓，保留三项任务与正反例。
 - 2026-12-26 · `stage: new` · `plan_id: PLAN-002` · `roadmap_id: ACS-17B` · `plan_revision: 1` · `outcome: pass` · `next: 待 auto-acs-studio/PLAN-001 交付并获实施授权后进入 work T-01`。仅完成正式立项，未执行、未复审、未发行。
 - 2026-12-26 · `stage: work` · `plan_id: PLAN-002` · `roadmap_id: ACS-17B` · `plan_revision: 1` · `outcome: execution_done` · 完成 T-01～T-03 与 SD-01（`docs/specs/acs-studio/guides.md`）。交付 `resources/guides/guides-catalog.json`（11 项能力 × 5 种接入方式，核对 downloads / quick-lookup / settings / install 及已交付 APE `editor.syntax/v1`）、`scripts/verify_guides.py`、`tests/examples/{downloads_service_readonly.py,downloads_brick_sample/,reject_cases.json}`、`src/front/pages/guides.at` 及 `src/back/api.at` 离线安全读取与隔离复制。实测：`python3 tests/studio_guides.py --case all` 6/6 PASS（`10.06s`，单用例 `0.002s`～`3.01s <= 10.000s`，0 超时）；`studio_window.py --case boot` 1/1 PASS；`audit_autoui.py` 0 死样式。`next: review`。
+- 2026-12-26 · `stage: review` · `plan_id: PLAN-002` · `roadmap_id: ACS-17B` · `plan_revision: 1` · `commit: a08ccc2194688a694c332df780c817fbf8a0fddb` · `outcome: needs_fix` · 独立复审提出 F-01（运行时摘要与隐私校验）、F-02（5 处真实签名修正）、F-03（`expected_version` 与结构字段校验）、F-04（`KeyEnter` 刷新当前指南）。
+- 2026-12-26 · `stage: review` · `plan_id: PLAN-002` · `roadmap_id: ACS-17B` · `plan_revision: 1` · `commit: 32190fc3cebe4d34c3bea3cbb5e203bbca24c5d5` · `outcome: pass` · 独立复审确认 F-01～F-04 全部关闭；`tests/studio_guides.py --case all` 7/7 PASS（`15.09s`，0 overruns）、`studio_window.py --case boot` 1/1 PASS（`5.85s`）、6 项对抗 ACE 重放 6/6 PASS（0 VM traps）。详录见 [plan-002.md](../../reviews/plan-002.md)。
+- 2026-12-26 · `stage: merge` · `plan_id: PLAN-002` · `roadmap_id: ACS-17B` · `plan_revision: 1` · `outcome: archived` · 落地报告 [plan-002.md](../../reports/plan-002.md) 与规范 [guides.md](../../specs/acs-studio/guides.md)，归档至 `docs/plans/archive/002-acs-studio-guides.md`，解除 `PLAN-003` 前置依赖。
 
 ## 10. 待澄清事项
 

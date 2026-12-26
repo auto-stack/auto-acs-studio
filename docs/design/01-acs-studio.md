@@ -17,7 +17,7 @@ ACS Studio 是 [AutoOS 系统能力体系](https://github.com/auto-stack/auto-os
 
 ## 2. 从查找能力到选择接入方式
 
-[ACS-17A · PLAN-001](../plans/001-acs-studio-app.md) 交付离线图鉴和定位入口，[ACS-17B · PLAN-002](../plans/002-acs-studio-guides.md) 在同一详情页提供五种指南和可验证示例。
+[ACS-17A · PLAN-001](../plans/archive/001-acs-studio-app.md) 已交付离线图鉴和定位入口，[ACS-17B · PLAN-002](../plans/archive/002-acs-studio-guides.md) 已在同一详情页交付五种指南、离线完整性/隐私校验、隔离复制与可验证示例（`32190fc`）。
 
 1. **打开图鉴。** 用户从 Launcher、设置或独立窗口进入。按动作、应用名、包名与旧接口名搜索，结果包括没有独立应用的能力。再次激活只切换目标条目，重复请求不重复打开窗口。未知键返回可搜索的目录，未保存的拼装草稿保持原状。
 2. **查看详情。** 宽窗并排显示目录和详情，窄窗逐层进入。返回时恢复筛选、选中项、滚动位置和焦点。由用户主动选择是否跳转到已有应用，浏览不启动业务服务或索取权限。
