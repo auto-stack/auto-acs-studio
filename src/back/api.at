@@ -3,10 +3,10 @@
 // Security & offline contract:
 // - Reads ONLY the bundled release catalog under `resources/catalog/<ver>/`
 //   or an explicit test override `ACS_STUDIO_CATALOG_PATH` (validated to be
-//   a regular file with no parent traversal).
+//   a regular JSON file with no parent traversal).
 // - NEVER invokes business daemons, network requests, or arbitrary host writes.
 // - NEVER falls back to hardcoded prototype samples when the catalog is missing,
-//   empty, corrupted, or version-mismatched.
+//   empty, corrupted, structurally invalid, or version-mismatched.
 
 pub type CatalogLoadResult = {
     ok: bool
@@ -18,31 +18,84 @@ pub type CatalogLoadResult = {
     raw_json: str
 }
 
-fn impl_resolve_catalog_path(ver str) str {
-    let custom str = Env.get("ACS_STUDIO_CATALOG_PATH")
-    if custom != "" {
-        return custom
+fn impl_has_traversal(p str) bool {
+    if p.contains("..") || p.contains("\n") || p.contains("\r") || p.contains("\t") {
+        return true
     }
-    var target_ver str = ver
-    if target_ver == "" {
-        target_ver = "0.6.0-rc1"
+    return false
+}
+
+fn impl_is_safe_version(ver str) bool {
+    if ver == "" {
+        return true
     }
-    let root str = Env.get("ACS_STUDIO_RESOURCE_ROOT")
-    if root != "" {
-        return fs.join(root, "catalog/v" + target_ver + "/acs-catalog.public.json")
+    if ver.len() > 32 {
+        return false
     }
-    return "resources/catalog/v" + target_ver + "/acs-catalog.public.json"
+    if ver.contains("..") || ver.contains("/") || ver.contains("\\") || ver.contains(" ") || ver.contains("\t") || ver.contains("\n") || ver.contains("\r") {
+        return false
+    }
+    return true
+}
+
+fn impl_unquote(s str) str {
+    if s.len() >= 2 && s.starts_with("\"") && s.ends_with("\"") {
+        return s.slice(1, s.len() - 1)
+    }
+    return s
 }
 
 fn impl_load_catalog(expected_version str) CatalogLoadResult {
-    let path str = impl_resolve_catalog_path(expected_version)
-    if path == "" {
+    if !impl_is_safe_version(expected_version) {
         return CatalogLoadResult {
             ok: false,
-            status: "missing",
-            error_code: "CATALOG_MISSING",
-            error_message: "Catalog path is empty. Restore bundled resources/catalog/ snapshot.",
+            status: "invalid_path",
+            error_code: "CATALOG_PATH_INVALID",
+            error_message: "Rejected invalid catalog version parameter.",
             source_label: "bundled",
+            version: "",
+            raw_json: ""
+        }
+    }
+
+    let custom str = Env.get("ACS_STUDIO_CATALOG_PATH")
+    let root str = Env.get("ACS_STUDIO_RESOURCE_ROOT")
+    if impl_has_traversal(custom) || impl_has_traversal(root) {
+        return CatalogLoadResult {
+            ok: false,
+            status: "invalid_path",
+            error_code: "CATALOG_PATH_INVALID",
+            error_message: "Rejected catalog path containing parent traversal or control characters.",
+            source_label: "override",
+            version: "",
+            raw_json: ""
+        }
+    }
+
+    var path str = ""
+    var src_label str = "bundled"
+    if custom != "" {
+        path = custom
+        src_label = "override"
+    } else {
+        var target_ver str = expected_version
+        if target_ver == "" {
+            target_ver = "0.6.0-rc1"
+        }
+        if root != "" {
+            path = fs.join(root, "catalog/v" + target_ver + "/acs-catalog.public.json")
+        } else {
+            path = "resources/catalog/v" + target_ver + "/acs-catalog.public.json"
+        }
+    }
+
+    if path == "" || impl_has_traversal(path) {
+        return CatalogLoadResult {
+            ok: false,
+            status: "invalid_path",
+            error_code: "CATALOG_PATH_INVALID",
+            error_message: "Catalog path is empty or invalid.",
+            source_label: src_label,
             version: "",
             raw_json: ""
         }
@@ -53,23 +106,53 @@ fn impl_load_catalog(expected_version str) CatalogLoadResult {
             status: "missing",
             error_code: "CATALOG_MISSING",
             error_message: "Bundled catalog snapshot not found. Reinstall or restore resources/catalog/.",
-            source_label: "bundled",
+            source_label: src_label,
             version: "",
             raw_json: ""
         }
     }
-    let raw str = File.read_text(path)
+    if !path.ends_with(".json") {
+        return CatalogLoadResult {
+            ok: false,
+            status: "invalid_path",
+            error_code: "CATALOG_PATH_INVALID",
+            error_message: "Catalog path must point to a regular .json snapshot file.",
+            source_label: src_label,
+            version: "",
+            raw_json: ""
+        }
+    }
+
+    var raw str = ""
+    var read_ok bool = true
+    try {
+        raw = File.read_text(path)
+    } catch {
+        read_ok = false
+    }
+    if !read_ok {
+        return CatalogLoadResult {
+            ok: false,
+            status: "invalid_path",
+            error_code: "CATALOG_PATH_INVALID",
+            error_message: "Unable to read regular catalog file.",
+            source_label: src_label,
+            version: "",
+            raw_json: ""
+        }
+    }
     if raw == "" {
         return CatalogLoadResult {
             ok: false,
             status: "empty",
             error_code: "CATALOG_EMPTY",
             error_message: "Catalog file is empty. No prototype fallback is allowed.",
-            source_label: "bundled",
+            source_label: src_label,
             version: "",
             raw_json: ""
         }
     }
+
     var parse_ok bool = true
     var parsed = nil
     try {
@@ -77,45 +160,119 @@ fn impl_load_catalog(expected_version str) CatalogLoadResult {
     } catch {
         parse_ok = false
     }
-    if !parse_ok || parsed == nil {
+    if !parse_ok || parsed == nil || json.type_of(raw) != "object" {
         return CatalogLoadResult {
             ok: false,
             status: "corrupted",
             error_code: "CATALOG_CORRUPTED",
             error_message: "Catalog JSON is malformed or corrupted. Restore a verified snapshot.",
-            source_label: "bundled",
+            source_label: src_label,
             version: "",
             raw_json: ""
         }
     }
-    let schema str = "" + parsed.schema
-    if schema != "acs.catalog.public/1" {
+
+    let schema_raw str = json.get(raw, "schema")
+    if json.type_of(schema_raw) != "string" || impl_unquote(schema_raw) != "acs.catalog.public/1" {
         return CatalogLoadResult {
             ok: false,
             status: "corrupted",
             error_code: "CATALOG_SCHEMA_INVALID",
             error_message: "Unsupported catalog schema. Expected acs.catalog.public/1.",
-            source_label: "bundled",
+            source_label: src_label,
             version: "",
             raw_json: ""
         }
     }
-    let actual_ver str = "" + parsed.release.version
+
+    let release_raw str = json.get(raw, "release")
+    let caps_raw str = json.get(raw, "capabilities")
+    let recs_raw str = json.get(raw, "records")
+    if json.type_of(release_raw) != "object" || json.type_of(caps_raw) != "array" || json.type_of(recs_raw) != "array" {
+        return CatalogLoadResult {
+            ok: false,
+            status: "corrupted",
+            error_code: "CATALOG_SCHEMA_INVALID",
+            error_message: "Catalog JSON must contain object release and array capabilities/records.",
+            source_label: src_label,
+            version: "",
+            raw_json: ""
+        }
+    }
+
+    let ver_raw str = json.get(release_raw, "version")
+    if json.type_of(ver_raw) != "string" {
+        return CatalogLoadResult {
+            ok: false,
+            status: "corrupted",
+            error_code: "CATALOG_SCHEMA_INVALID",
+            error_message: "Catalog release.version is missing or not a string.",
+            source_label: src_label,
+            version: "",
+            raw_json: ""
+        }
+    }
+    let actual_ver str = impl_unquote(ver_raw)
+    if actual_ver == "" {
+        return CatalogLoadResult {
+            ok: false,
+            status: "corrupted",
+            error_code: "CATALOG_SCHEMA_INVALID",
+            error_message: "Catalog release.version is empty.",
+            source_label: src_label,
+            version: "",
+            raw_json: ""
+        }
+    }
+
+    let cap_len int = json.len(caps_raw)
+    var ci int = 0
+    while ci < cap_len {
+        let cap_raw str = json.get_at(caps_raw, ci)
+        if json.type_of(cap_raw) != "object" || json.type_of(json.get(cap_raw, "capability_key")) != "string" || json.type_of(json.get(cap_raw, "display_name")) != "object" || json.type_of(json.get(cap_raw, "summary")) != "object" {
+            return CatalogLoadResult {
+                ok: false,
+                status: "corrupted",
+                error_code: "CATALOG_SCHEMA_INVALID",
+                error_message: "Catalog capability entry has invalid structure.",
+                source_label: src_label,
+                version: "",
+                raw_json: ""
+            }
+        }
+        ci = ci + 1
+    }
+
+    let rec_len int = json.len(recs_raw)
+    var ri int = 0
+    while ri < rec_len {
+        let rec_raw str = json.get_at(recs_raw, ri)
+        if json.type_of(rec_raw) != "object" || json.type_of(json.get(rec_raw, "capability_key")) != "string" || json.type_of(json.get(rec_raw, "target_os")) != "string" || json.type_of(json.get(rec_raw, "target_arch")) != "string" || json.type_of(json.get(rec_raw, "support_status")) != "string" {
+            return CatalogLoadResult {
+                ok: false,
+                status: "corrupted",
+                error_code: "CATALOG_SCHEMA_INVALID",
+                error_message: "Catalog record entry has invalid structure.",
+                source_label: src_label,
+                version: "",
+                raw_json: ""
+            }
+        }
+        ri = ri + 1
+    }
+
     if expected_version != "" && actual_ver != expected_version {
         return CatalogLoadResult {
             ok: false,
             status: "version_mismatch",
             error_code: "CATALOG_VERSION_MISMATCH",
             error_message: "Catalog version " + actual_ver + " does not match expected " + expected_version + ".",
-            source_label: "bundled",
+            source_label: src_label,
             version: actual_ver,
             raw_json: ""
         }
     }
-    var src_label str = "bundled"
-    if Env.get("ACS_STUDIO_CATALOG_PATH") != "" {
-        src_label = "override"
-    }
+
     return CatalogLoadResult {
         ok: true,
         status: "ok",

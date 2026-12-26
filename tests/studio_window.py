@@ -272,13 +272,36 @@ class TestStudioGallery(unittest.TestCase):
 
         _, _, _, ev_iface = wl.run_window(
             app_root=REPO_ROOT,
-            script="4:send:0:HandleSearch:downloads.fpack/1,7:send:0:KeyEnter",
+            script="4:send:0:HandleSearch:autoos.clipboard/1,7:send:0:KeyEnter",
             hold_ms=3000,
             min_frames=2,
         )
         st_iface = parse_state_map(ev_iface)
-        self.assertEqual(st_iface["st_visible_keys"], "downloads")
-        self.assertEqual(st_iface["st_selected_key"], "downloads")
+        self.assertEqual(st_iface["st_visible_keys"], "clipboard")
+        self.assertEqual(st_iface["st_selected_key"], "clipboard")
+
+    def test_v02d_all_categories_and_managed_platform_round_trip(self):
+        wl = get_wayland()
+        _, _, _, ev = wl.run_window(
+            app_root=REPO_ROOT,
+            script=(
+                "2:send:0:HandleCategory:files,"
+                "3:send:0:HandleCategory:language,"
+                "4:send:0:HandleCategory:all,"
+                "5:send:0:HandleOverlayPacket:downloads|installed|permitted|healthy|fresh,"
+                "6:send:0:HandleNavPacket:1|downloads|detail|settings,"
+                "7:send:0:HandlePlatform:windows/amd64,"
+                "8:send:0:HandlePlatform:linux/arm64"
+            ),
+            hold_ms=4000,
+            min_frames=2,
+        )
+        st = parse_state_map(ev)
+        self.assertEqual(st["st_selected_platform"], "linux/arm64")
+        self.assertEqual(st["st_selected_key"], "downloads")
+        self.assertEqual(st["st_sel_local_installed"], "installed")
+        self.assertEqual(st["st_sel_local_permitted"], "permitted")
+        self.assertEqual(st["st_sel_local_health"], "healthy")
 
     def test_v02c_platform_switch_narrow_and_keyboard_restore(self):
         snap06 = json.loads(
@@ -321,8 +344,8 @@ class TestStudioNavigation(unittest.TestCase):
             script=(
                 "3:send:0:HandleDraft:unsaved-composer-draft-42,"
                 "5:send:0:HandleOverlayPacket:downloads|installed|permitted|healthy|fresh,"
-                "7:send:0:HandleNavPacket:1|downloads|guides|settings,"
-                "9:send:0:HandleNavPacket:1|notes|detail|settings"
+                "7:send:0:HandleNavPacket:100|downloads|guides|settings,"
+                "9:send:0:HandleNavPacket:100|notes|detail|settings"
             ),
             hold_ms=3000,
             min_frames=2,
@@ -331,7 +354,7 @@ class TestStudioNavigation(unittest.TestCase):
         self.assertEqual(st["st_host_mode"], "managed")
         self.assertEqual(st["st_selected_key"], "downloads")
         self.assertEqual(st["st_detail_tab"], "guides")
-        self.assertEqual(st["st_last_req_seq"], 1)
+        self.assertEqual(st["st_last_req_seq"], 100)
         self.assertIn("Duplicate request ignored", st["st_nav_notice"])
         self.assertEqual(st["st_sel_local_installed"], "installed")
         self.assertEqual(st["st_sel_local_permitted"], "permitted")
@@ -339,6 +362,29 @@ class TestStudioNavigation(unittest.TestCase):
         self.assertIs(st["st_draft_dirty"], True)
         self.assertEqual(st["st_draft_summary"], "unsaved-composer-draft-42")
         self.assertEqual(st["st_user_open_count"], 0)
+
+    def test_v03d_legacy_launch_and_invalid_keys(self):
+        wl = get_wayland()
+        _, _, _, ev_leg = wl.run_window(
+            app_root=REPO_ROOT,
+            script="4:send:0:HandleNavPacket:0|||legacy-launcher",
+            hold_ms=2500,
+            min_frames=2,
+        )
+        st_leg = parse_state_map(ev_leg)
+        self.assertEqual(st_leg["st_active_view"], "gallery")
+        self.assertEqual(st_leg["st_unknown_key_banner"], "")
+        self.assertIn("legacy launch", st_leg["st_nav_notice"])
+
+        _, _, _, ev_bad = wl.run_window(
+            app_root=REPO_ROOT,
+            script="4:send:0:HandleNavPacket:11|../bad|detail|settings",
+            hold_ms=2500,
+            min_frames=2,
+        )
+        st_bad = parse_state_map(ev_bad)
+        self.assertEqual(st_bad["st_active_view"], "gallery")
+        self.assertIn("Invalid capability key rejected", st_bad["st_unknown_key_banner"])
 
     def test_v03b_stale_overlay_and_unknown_key_preserve_draft(self):
         wl = get_wayland()
@@ -384,7 +430,7 @@ class TestStudioNavigation(unittest.TestCase):
                     _, _, _, ev = wl.run_window(
                         app_root=REPO_ROOT,
                         env_extra={"ACS_STUDIO_CATALOG_PATH": str(cat_path)},
-                        hold_ms=3000,
+                        hold_ms=2500,
                         min_frames=2,
                     )
                     st = parse_state_map(ev)
@@ -392,6 +438,46 @@ class TestStudioNavigation(unittest.TestCase):
                     self.assertEqual(st["st_catalog_error_code"], exp_code)
                     self.assertEqual(st["st_total_count"], 0, "must never fall back to prototype samples")
                     self.assertEqual(st["st_visible_count"], 0)
+
+    def test_v03e_structural_malformed_and_traversal_rejected_without_crash(self):
+        wl = get_wayland()
+        with tempfile.TemporaryDirectory(prefix="acs-struct-bad-") as td:
+            td_path = Path(td)
+            (td_path / "missing_caps.json").write_text(
+                json.dumps({"schema": "acs.catalog.public/1", "release": {"version": "0.6.0-rc1"}, "records": []}),
+                encoding="utf-8",
+            )
+            (td_path / "non_array_caps.json").write_text(
+                json.dumps({"schema": "acs.catalog.public/1", "release": {"version": "0.6.0-rc1"}, "capabilities": "bad", "records": []}),
+                encoding="utf-8",
+            )
+            (td_path / "missing_release.json").write_text(
+                json.dumps({"schema": "acs.catalog.public/1", "capabilities": [], "records": []}),
+                encoding="utf-8",
+            )
+            cases = [
+                ("missing_caps", str(td_path / "missing_caps.json"), "corrupted", "CATALOG_SCHEMA_INVALID"),
+                ("non_array_caps", str(td_path / "non_array_caps.json"), "corrupted", "CATALOG_SCHEMA_INVALID"),
+                ("missing_release", str(td_path / "missing_release.json"), "corrupted", "CATALOG_SCHEMA_INVALID"),
+                (
+                    "traversal_path",
+                    str(REPO_ROOT / "resources/catalog/v0.6.0-rc1/../v0.6.0-rc1/acs-catalog.public.json"),
+                    "invalid_path",
+                    "CATALOG_PATH_INVALID",
+                ),
+            ]
+            for label, cat_path, exp_status, exp_code in cases:
+                with self.subTest(case=label):
+                    _, _, _, ev = wl.run_window(
+                        app_root=REPO_ROOT,
+                        env_extra={"ACS_STUDIO_CATALOG_PATH": cat_path},
+                        hold_ms=2500,
+                        min_frames=2,
+                    )
+                    st = parse_state_map(ev)
+                    self.assertEqual(st["st_catalog_status"], exp_status)
+                    self.assertEqual(st["st_catalog_error_code"], exp_code)
+                    self.assertEqual(st["st_total_count"], 0)
 
 
 CASE_MAP = {

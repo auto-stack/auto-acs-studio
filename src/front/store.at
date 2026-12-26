@@ -2,46 +2,6 @@
 
 use back.api: acs_load_catalog
 
-fn normalize_view_tab(raw str) str {
-    if raw == "detail" || raw == "guides" || raw == "bricks" || raw == "composer" {
-        return raw
-    }
-    return "detail"
-}
-
-fn is_valid_capability_key_format(key str) bool {
-    if key == "" {
-        return false
-    }
-    if key.len() > 64 {
-        return false
-    }
-    if key.contains(" ") || key.contains("\t") || key.contains("\n") || key.contains("..") || key.contains("/") {
-        return false
-    }
-    return true
-}
-
-fn should_ignore_duplicate_seq(req_seq int, last_seq int) bool {
-    if req_seq <= 0 {
-        return false
-    }
-    return req_seq <= last_seq
-}
-
-fn parse_positive_int(s str) int {
-    if s == "" {
-        return 0
-    }
-    var val int = 0
-    try {
-        val = json.parse(s)
-    } catch {
-        val = 0
-    }
-    return val
-}
-
 store StudioStore {
     model {
         var catalog_version str = "0.6.0-rc1"
@@ -164,6 +124,7 @@ store StudioStore {
                     }
                     var p_status str = "unsupported"
                     var modes str = ""
+                    var contracts str = ""
                     var lims str = ""
                     for rec in doc.records {
                         let rkey str = "" + rec.capability_key
@@ -173,6 +134,28 @@ store StudioStore {
                             if !modes.contains(rmode) {
                                 if modes != "" { modes = modes + ", " }
                                 modes = modes + rmode
+                            }
+                            var cver str = ""
+                            try {
+                                cver = "" + rec.contract_version
+                            } catch {
+                                cver = ""
+                            }
+                            if cver != "" && !contracts.contains(cver) {
+                                if contracts != "" { contracts = contracts + " " }
+                                contracts = contracts + cver
+                            }
+                            var opkg str = ""
+                            try {
+                                if rec.optional_package != nil {
+                                    opkg = "" + rec.optional_package.name
+                                }
+                            } catch {
+                                opkg = ""
+                            }
+                            if opkg != "" && !contracts.contains(opkg) {
+                                if contracts != "" { contracts = contracts + " " }
+                                contracts = contracts + opkg
                             }
                             if rplat == .selected_platform {
                                 let st str = "" + rec.support_status
@@ -189,7 +172,7 @@ store StudioStore {
                             }
                         }
                     }
-                    let blob str = (ckey + " " + den + " " + dzh + " " + sen + " " + szh + " " + cat + " " + prov + " " + aid + " " + leg + " " + terms + " " + modes).lower()
+                    let blob str = (ckey + " " + den + " " + dzh + " " + sen + " " + szh + " " + cat + " " + prov + " " + aid + " " + leg + " " + terms + " " + modes + " " + contracts).lower()
                     rows.push({
                         capability_key: ckey,
                         display_en: den,
@@ -300,6 +283,21 @@ store StudioStore {
                     if r.capability_key == .selected_key {
                         .sel_platform_support = p_status
                         .sel_limitations = lims
+                        if .host_mode == "managed" && plat == .local_platform {
+                            if r.status_freshness == "stale" {
+                                .sel_local_installed = "待检查"
+                                .sel_local_permitted = "待检查"
+                                .sel_local_health = "待检查"
+                            } else {
+                                .sel_local_installed = r.provider_installed
+                                .sel_local_permitted = r.principal_permitted
+                                .sel_local_health = r.instance_health
+                            }
+                        } else {
+                            .sel_local_installed = "unknown"
+                            .sel_local_permitted = "unknown"
+                            .sel_local_health = "unknown"
+                        }
                     }
                 }
                 .all_rows = updated
@@ -453,16 +451,26 @@ store StudioStore {
             if parts.len() >= 4 {
                 let seq_str str = "" + parts[0]
                 var seq int = 0
-                if seq_str == "1" { seq = 1 }
-                if seq_str == "2" { seq = 2 }
-                if seq_str == "3" { seq = 3 }
-                if seq_str == "4" { seq = 4 }
-                if seq_str == "5" { seq = 5 }
-                if seq_str == "6" { seq = 6 }
-                if seq_str == "7" { seq = 7 }
-                if seq_str == "8" { seq = 8 }
-                if seq_str == "9" { seq = 9 }
-                if seq_str == "10" { seq = 10 }
+                var seq_valid bool = seq_str.len() > 0
+                var si int = 0
+                while si < seq_str.len() {
+                    let ch str = seq_str.slice(si, si + 1)
+                    if ch == "0" { seq = seq * 10 }
+                    else if ch == "1" { seq = seq * 10 + 1 }
+                    else if ch == "2" { seq = seq * 10 + 2 }
+                    else if ch == "3" { seq = seq * 10 + 3 }
+                    else if ch == "4" { seq = seq * 10 + 4 }
+                    else if ch == "5" { seq = seq * 10 + 5 }
+                    else if ch == "6" { seq = seq * 10 + 6 }
+                    else if ch == "7" { seq = seq * 10 + 7 }
+                    else if ch == "8" { seq = seq * 10 + 8 }
+                    else if ch == "9" { seq = seq * 10 + 9 }
+                    else { seq_valid = false }
+                    si = si + 1
+                }
+                if !seq_valid {
+                    seq = 0
+                }
                 let target_key str = "" + parts[1]
                 let view_tab str = "" + parts[2]
                 let source str = "" + parts[3]
@@ -475,7 +483,11 @@ store StudioStore {
                     if source == "managed-desktop" || source == "settings" || source == "launcher" {
                         .host_mode = "managed"
                     }
-                    if target_key == "" || target_key.len() > 64 || target_key.contains(" ") || target_key.contains("..") || target_key.contains("/") {
+                    if source == "legacy-launcher" && target_key == "" && seq == 0 {
+                        .unknown_key_banner = ""
+                        .nav_notice = "Opened gallery via legacy launch"
+                        .active_view = "gallery"
+                    } else if target_key == "" || target_key.len() > 64 || target_key.contains(" ") || target_key.contains("\t") || target_key.contains("\n") || target_key.contains("\r") || target_key.contains("..") || target_key.contains("/") || target_key.contains("\\") || target_key.contains(";") {
                         .unknown_key_banner = "Invalid capability key rejected: " + target_key
                         .active_view = "gallery"
                     } else {

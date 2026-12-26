@@ -1,8 +1,7 @@
 // src/front/pages/detail.at — Capability detail, read-only local status, and integration entry (PLAN-001 T-02).
 
-use stylekit.styles: card_base, caption_text
+use stylekit.styles: caption_text
 
-style row_between = "w-full flex flex-row items-center justify-between gap-2"
 style row_between_wrap = "w-full flex flex-row flex-wrap items-center justify-between gap-2"
 style row_center = "flex flex-row items-center gap-2"
 style detail_card = "bg-card text-card-foreground rounded-xl shadow-sm border border-border p-4 gap-2"

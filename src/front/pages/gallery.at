@@ -1,6 +1,6 @@
 // src/front/pages/gallery.at — Offline capability gallery list view (PLAN-001 T-02).
 
-use stylekit.styles: card_base, caption_text, input_field
+use stylekit.styles: caption_text, input_field
 
 style row_between = "w-full flex flex-row items-center justify-between gap-2"
 style row_between_wrap = "w-full flex flex-row flex-wrap items-center justify-between gap-2"
@@ -43,6 +43,8 @@ widget GalleryPage (catalog_version: str, selected_platform: str, catalog_source
                 button "Transfer" (onclick: .Category("transfer"), style: if .selected_category == "transfer" { filter_chip_active } else { filter_chip_idle }) {}
                 button "Productivity" (onclick: .Category("productivity"), style: if .selected_category == "productivity" { filter_chip_active } else { filter_chip_idle }) {}
                 button "Capture" (onclick: .Category("capture"), style: if .selected_category == "capture" { filter_chip_active } else { filter_chip_idle }) {}
+                button "Files" (onclick: .Category("files"), style: if .selected_category == "files" { filter_chip_active } else { filter_chip_idle }) {}
+                button "Language" (onclick: .Category("language"), style: if .selected_category == "language" { filter_chip_active } else { filter_chip_idle }) {}
                 button "System" (onclick: .Category("system"), style: if .selected_category == "system" { filter_chip_active } else { filter_chip_idle }) {}
                 button "Diagnostics" (onclick: .Category("diagnostics"), style: if .selected_category == "diagnostics" { filter_chip_active } else { filter_chip_idle }) {}
             }
