@@ -29,6 +29,7 @@ widget FlowPanel (flow_template_id: str, flow_nodes_summary: str, flow_edges_sum
                     text (text: "template:" + .flow_template_id, style: flow_badge) {}
                     text (text: if .flow_runnable { "runnable:yes" } else { "runnable:blocked" }, style: flow_badge) {}
                     text (text: "sim:" + .sim_status, style: flow_badge) {}
+                    text (text: "draft:" + .draft_status, style: flow_badge) {}
                 }
             }
 

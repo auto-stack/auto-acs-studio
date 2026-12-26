@@ -1906,13 +1906,19 @@ store StudioStore {
                 .flow_nodes,
                 .flow_edges
             )
-            let eres = acs_export_draft(path, djson).wait
-            if !eres.ok {
-                .draft_status = eres.status
-                .draft_error = eres.error_code + ": " + eres.error_message
+            let djson_low str = djson.lower()
+            if djson_low.contains("password:") || djson_low.contains("password=") || djson_low.contains("passwd=") || djson_low.contains("api_key:") || djson_low.contains("api_key=") || djson_low.contains("secret_key") || djson_low.contains("private_key") || djson_low.contains("bearer ") || djson_low.contains("ghp_") || djson_low.contains("akia") || djson_low.contains("sk-") || djson_low.contains("\"grants\"") || djson_low.contains("\"granted_tokens\"") || djson_low.contains("\"access_token\"") || djson_low.contains("\"cred\"") || djson_low.contains("/home/") || djson_low.contains("/users/") || djson_low.contains("/root/") || djson_low.contains("/tmp/") || djson_low.contains("c:\\") || djson_low.contains("c:/") || djson_low.contains("d:\\") || djson_low.contains("d:/") || djson_low.contains("file://") || djson_low.contains("<script") || djson_low.contains("eval(") || djson_low.contains("__import__") || djson_low.contains("#!/bin/") {
+                .draft_status = "rejected"
+                .draft_error = "DRAFT_SECURITY_REJECTED: Forbidden grants, credentials, host paths, or executable payload detected on export."
             } else {
-                .draft_status = "exported"
-                .draft_last_json = eres.raw_json
+                let eres = acs_export_draft(path, djson).wait
+                if !eres.ok {
+                    .draft_status = eres.status
+                    .draft_error = eres.error_code + ": " + eres.error_message
+                } else {
+                    .draft_status = "exported"
+                    .draft_last_json = eres.raw_json
+                }
             }
         }
 
@@ -1989,8 +1995,14 @@ store StudioStore {
                         var ei_chk int = 0
                         while ei_chk < elen_chk && struct_err == "" {
                             let er str = json.get_at(eds_raw, ei_chk)
-                            if json.type_of(er) != "object" || json.type_of(json.get(er, "edge_id")) != "string" || json.type_of(json.get(er, "from_node")) != "string" || json.type_of(json.get(er, "from_field")) != "string" || json.type_of(json.get(er, "to_node")) != "string" || json.type_of(json.get(er, "to_field")) != "string" || json.type_of(json.get(er, "field_type")) != "string" || json.type_of(json.get(er, "source_attr")) != "string" || json.type_of(json.get(er, "scope")) != "string" || json.type_of(json.get(er, "expected_version")) != "string" {
-                                struct_err = "DRAFT_SCHEMA_INVALID: Flow edge missing required fields."
+                            let nb_raw str = json.get(er, "nullable")
+                            let mb_raw str = json.get(er, "max_bytes")
+                            let ttl_raw str = json.get(er, "ttl_sec")
+                            let nb_ok bool = (nb_raw == "true" || nb_raw == "false")
+                            let mb_ok bool = (json.type_of(mb_raw) == "number" && !mb_raw.contains(".") && !mb_raw.contains("e") && !mb_raw.contains("E"))
+                            let ttl_ok bool = (json.type_of(ttl_raw) == "number" && !ttl_raw.contains(".") && !ttl_raw.contains("e") && !ttl_raw.contains("E"))
+                            if json.type_of(er) != "object" || json.type_of(json.get(er, "edge_id")) != "string" || json.type_of(json.get(er, "from_node")) != "string" || json.type_of(json.get(er, "from_field")) != "string" || json.type_of(json.get(er, "to_node")) != "string" || json.type_of(json.get(er, "to_field")) != "string" || json.type_of(json.get(er, "field_type")) != "string" || json.type_of(json.get(er, "source_attr")) != "string" || json.type_of(json.get(er, "scope")) != "string" || json.type_of(json.get(er, "expected_version")) != "string" || !nb_ok || !mb_ok || !ttl_ok {
+                                struct_err = "DRAFT_SCHEMA_INVALID: Flow edge missing or mis-typed required fields."
                             }
                             ei_chk = ei_chk + 1
                         }

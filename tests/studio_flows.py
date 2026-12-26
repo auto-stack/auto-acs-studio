@@ -397,11 +397,10 @@ class TestDraftExchange(unittest.TestCase):
                 script=(
                     "2:send:0:HandleTab:bricks,"
                     "3:send:0:HandleComposerAdd:FpDownloadButton,"
-                    f"4:send:0:HandleDraftExport:{p_layout},"
-                    "6:send:0:HandleDismissNotice"
+                    f"6:send:0:HandleDraftExport:{p_layout}"
                 ),
-                hold_ms=3500,
-                min_frames=2,
+                hold_ms=4000,
+                min_frames=8,
             )
             self.assertEqual(parse_state_map(ev1)["st_draft_status"], "exported")
             self.assertEqual(json.loads(p_layout.read_text())["draft_kind"], "pure_layout")
@@ -642,6 +641,58 @@ class TestDraftExchange(unittest.TestCase):
             self.assertEqual(st_n["st_flow_nodes_summary"], "n1:downloads.submit_download,n2:file-reveal.reveal_file")
             self.assertEqual(st_n["st_sim_run_count"], 0)
             self.assertEqual(p_corrupt.read_bytes(), corrupt_bytes)
+
+    def test_v03j_malformed_edge_types_and_export_security_rejection(self):
+        """F-02 & F-03: missing/mis-typed edge bool/int rejected trap-free; export blocks credentials without writing file."""
+        wl = get_wayland()
+        with tempfile.TemporaryDirectory(prefix="acs-draft-f23-") as td:
+            td_p = Path(td)
+            bad_edge_doc = {
+                "schema": "acs.studio.draft/1",
+                "draft_kind": "pure_flow",
+                "catalog_version": "0.6.0-rc1",
+                "target": {"platform": "linux/arm64", "host": "ace-desktop"},
+                "sample_contract_id": "acs.samples/1@0.6.0-rc1",
+                "required_permissions": [],
+                "layout": {"schema": "acs.studio.layout/1", "instances": []},
+                "flow": {
+                    "nodes": [
+                        {"node_id": "n1", "capability_key": "downloads", "operation": "submit_download", "interface_version": "1.0", "ui_mode": "brick", "instance_id": "", "required_permission": "downloads.write"},
+                        {"node_id": "n2", "capability_key": "file-reveal", "operation": "reveal_file", "interface_version": "1.0", "ui_mode": "service_headless", "instance_id": "", "required_permission": "files.reveal"},
+                    ],
+                    "edges": [
+                        {"edge_id": "e1", "from_node": "n1", "from_field": "completed_file_ref", "to_node": "n2", "to_field": "target_file_ref", "field_type": "file_ref", "nullable": "not_a_bool", "max_bytes": "bad_int", "source_attr": "downloads.completed", "scope": "files.reveal", "ttl_sec": "bad_ttl", "expected_version": "1.0"}
+                    ],
+                },
+            }
+            p_bad = td_p / "bad_edge_types.json"
+            p_bad.write_text(json.dumps(bad_edge_doc), encoding="utf-8")
+            _, _, _, ev_bad = wl.run_window(
+                app_root=REPO_ROOT,
+                script=f"2:send:0:HandleTab:bricks,3:send:0:HandleDraftImport:{p_bad}",
+                hold_ms=2500,
+                min_frames=2,
+            )
+            st_bad = parse_state_map(ev_bad)
+            self.assertEqual(st_bad["st_draft_status"], "corrupted")
+            self.assertIn("DRAFT_SCHEMA_INVALID", st_bad["st_draft_error"])
+
+            p_leak = td_p / "leak_export.json"
+            _, _, _, ev_exp = wl.run_window(
+                app_root=REPO_ROOT,
+                script=(
+                    "2:send:0:HandleTab:bricks,"
+                    "3:send:0:HandleComposerAdd:FpDownloadButton,"
+                    "4:send:0:HandleComposerSetBinding:inst-1|API_KEY=secret_value,"
+                    f"6:send:0:HandleDraftExport:{p_leak}"
+                ),
+                hold_ms=4000,
+                min_frames=8,
+            )
+            st_exp = parse_state_map(ev_exp)
+            self.assertEqual(st_exp["st_draft_status"], "rejected")
+            self.assertIn("DRAFT_SECURITY_REJECTED", st_exp["st_draft_error"])
+            self.assertFalse(p_leak.exists(), "rejected export must NOT write file to disk")
 
     def test_v03d_vue_codegen_includes_flow_panel(self):
         tool = resolve_auto_ui_tool()
