@@ -3,7 +3,7 @@
 // Independent AutoUI system application for AutoOS capability discovery,
 // five-way integration guides, real Brick preview, and sample flow composition.
 // Registered ID: acs-studio (verified free against auto-os/apps.manifest).
-// Ports: front 17858 / back 17859 (verified free against auto-os/apps.manifest).
+// Ports: front 17860 / back 17861 (reallocated after auto-tools claimed 17858/17859 on auto-os/main).
 // Intentionally declares NO business daemon (no auto-get / auto-notes / etc.).
 
 name: "acs-studio"
@@ -13,8 +13,8 @@ description: "ACS Studio - AutoOS Capability Directory, Integration Guides, Bric
 scene: "ui"
 render: "vue"
 api: "vm"
-front_port: 17858
-back_port: 17859
+front_port: 17860
+back_port: 17861
 icon: "layers"
 title: "ACS Studio"
 title_zh: "ACS Studio"
