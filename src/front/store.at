@@ -1,6 +1,6 @@
 // src/front/store.at — Shared ACS Studio directory, filter, detail, and navigation model (PLAN-001 T-02).
 
-use back.api: acs_load_catalog
+use back.api: acs_load_catalog, acs_load_guides
 
 store StudioStore {
     model {
@@ -52,16 +52,40 @@ store StudioStore {
         var sel_local_installed str = "unknown"
         var sel_local_permitted str = "unknown"
         var sel_local_health str = "unknown"
+
+        // PLAN-002 (ACS-17B): 5-Way Integration Guides & isolated copy state
+        var selected_host str = "ace-desktop"
+        var guide_status str = "idle"
+        var guide_error str = ""
+        var raw_guides_json str = ""
+        var active_guide_mode str = "service"
+        var guide_verdict str = ""
+        var guide_runnable bool = false
+        var guide_contract str = ""
+        var guide_source_ref str = ""
+        var guide_reason str = ""
+        var guide_alternative str = ""
+        var guide_limitations str = ""
+        var guide_errors str = ""
+        var guide_snippet str = ""
+        var guide_checklist str = ""
+        var isolated_clipboard str = ""
+        var copy_count int = 0
+        var copy_notice str = ""
     }
 
     msg Msg {
         LoadCatalog(str),
+        LoadGuides(str),
         SetSearch(str),
         SetPlatform(str),
+        SetHost(str),
         SetCategory(str),
         SelectCapability(str),
         BackToGallery,
         SetDetailTab(str),
+        SetGuideMode(str),
+        CopyGuideSnippet,
         ToggleNarrow,
         FocusNext,
         FocusPrev,
@@ -605,6 +629,132 @@ store StudioStore {
         .DismissNotice -> {
             .nav_notice = ""
             .unknown_key_banner = ""
+        }
+
+        .LoadGuides(ver) -> {
+            .guide_status = "loading"
+            .guide_error = ""
+            var gres = acs_load_guides(ver).wait
+            if !gres.ok {
+                .guide_status = gres.status
+                .guide_error = gres.error_code + ": " + gres.error_message
+                .raw_guides_json = ""
+                .guide_runnable = false
+                .guide_verdict = "unavailable"
+            } else {
+                .guide_status = "ok"
+                .raw_guides_json = gres.raw_json
+            }
+        }
+
+        .SetHost(h) -> {
+            .selected_host = h
+            .copy_notice = ""
+            if .raw_guides_json != "" && .selected_key != "" {
+                let gdoc = json.parse(.raw_guides_json)
+                for g in gdoc.guides {
+                    if ("" + g.capability_key) == .selected_key {
+                        var m = g.modes.service
+                        if .active_guide_mode == "static_link" { m = g.modes.static_link }
+                        if .active_guide_mode == "dynamic_link" { m = g.modes.dynamic_link }
+                        if .active_guide_mode == "ape" { m = g.modes.ape }
+                        if .active_guide_mode == "ui_brick" { m = g.modes.ui_brick }
+                        let base_v str = "" + m.verdict
+                        .guide_contract = "" + m.contract_version
+                        .guide_source_ref = "" + m.source_ref
+                        .guide_reason = "" + m.reason
+                        .guide_alternative = "" + m.alternative
+                        .guide_errors = "" + m.errors
+                        .guide_snippet = ("" + m.snippets.deps) + "\n" + ("" + m.snippets.imports) + "\n" + ("" + m.snippets.mount) + "\n" + ("" + m.snippets.backend_call)
+                        .guide_checklist = "" + m.snippets.checklist
+                        var lims str = ""
+                        for lm in m.limitations {
+                            if lims != "" { lims = lims + " | " }
+                            lims = lims + ("" + lm)
+                        }
+                        .guide_limitations = lims
+                        var runnable bool = false
+                        if base_v == "verified" {
+                            var target_ok bool = false
+                            for t in m.verified_targets {
+                                if ("" + t.platform) == .selected_platform && ("" + t.host) == h {
+                                    target_ok = true
+                                }
+                            }
+                            if target_ok && ("" + m.evidence.version) == .catalog_version && m.evidence.positive_passed && m.evidence.negative_passed && ("" + m.evidence.snippet_sha256) != "" {
+                                runnable = true
+                            }
+                        }
+                        .guide_runnable = runnable
+                        if runnable {
+                            .guide_verdict = "verified"
+                        } else if base_v == "verified" {
+                            .guide_verdict = "unverified (target/version mismatch)"
+                        } else {
+                            .guide_verdict = base_v
+                        }
+                    }
+                }
+            }
+        }
+
+        .SetGuideMode(mode_name) -> {
+            .active_guide_mode = mode_name
+            .copy_notice = ""
+            if .raw_guides_json != "" && .selected_key != "" {
+                let gdoc = json.parse(.raw_guides_json)
+                for g in gdoc.guides {
+                    if ("" + g.capability_key) == .selected_key {
+                        var m = g.modes.service
+                        if mode_name == "static_link" { m = g.modes.static_link }
+                        if mode_name == "dynamic_link" { m = g.modes.dynamic_link }
+                        if mode_name == "ape" { m = g.modes.ape }
+                        if mode_name == "ui_brick" { m = g.modes.ui_brick }
+                        let base_v str = "" + m.verdict
+                        .guide_contract = "" + m.contract_version
+                        .guide_source_ref = "" + m.source_ref
+                        .guide_reason = "" + m.reason
+                        .guide_alternative = "" + m.alternative
+                        .guide_errors = "" + m.errors
+                        .guide_snippet = ("" + m.snippets.deps) + "\n" + ("" + m.snippets.imports) + "\n" + ("" + m.snippets.mount) + "\n" + ("" + m.snippets.backend_call)
+                        .guide_checklist = "" + m.snippets.checklist
+                        var lims str = ""
+                        for lm in m.limitations {
+                            if lims != "" { lims = lims + " | " }
+                            lims = lims + ("" + lm)
+                        }
+                        .guide_limitations = lims
+                        var runnable bool = false
+                        if base_v == "verified" {
+                            var target_ok bool = false
+                            for t in m.verified_targets {
+                                if ("" + t.platform) == .selected_platform && ("" + t.host) == .selected_host {
+                                    target_ok = true
+                                }
+                            }
+                            if target_ok && ("" + m.evidence.version) == .catalog_version && m.evidence.positive_passed && m.evidence.negative_passed && ("" + m.evidence.snippet_sha256) != "" {
+                                runnable = true
+                            }
+                        }
+                        .guide_runnable = runnable
+                        if runnable {
+                            .guide_verdict = "verified"
+                        } else if base_v == "verified" {
+                            .guide_verdict = "unverified (target/version mismatch)"
+                        } else {
+                            .guide_verdict = base_v
+                        }
+                    }
+                }
+            }
+        }
+
+        .CopyGuideSnippet -> {
+            if .guide_status == "ok" && .guide_snippet != "" {
+                .isolated_clipboard = .guide_snippet
+                .copy_count = .copy_count + 1
+                .copy_notice = "Copied verbatim to isolated clipboard (" + .active_guide_mode + ")"
+            }
         }
     }
 }

@@ -1,0 +1,57 @@
+// Reproducible isolated AutoUI sample mounting real `FpDownloadButton` and `FpDownloadProgress`
+// from `downloadsfp` with sample callbacks and zero network/business writes (PLAN-002 T-02).
+
+use themes.themes: Auto
+use downloadsfp.fp_download_button: FpDownloadButton
+use downloadsfp.fp_download_progress: FpDownloadProgress
+
+widget App {
+    msg Msg { Init, SampleSubmit, ToggleState }
+
+    model {
+        var submit_count int = 0
+        var sample_state str = "running"
+        var sample_pct int = 42
+        var bytes_label str = "4.2 MB / 10.0 MB"
+        var speed_label str = "1.5 MB/s (simulated)"
+    }
+
+    design {
+        theme: "Auto"
+        mode: "dark"
+    }
+
+    view {
+        col (style: "flex flex-col gap-3 p-4 bg-background text-foreground") {
+            text "Simulated Download Brick Sample" (style: "text-sm font-semibold text-foreground") {}
+            FpDownloadButton {
+                label: "Start Sample Download",
+                disabled: false,
+                on_submit: .SampleSubmit
+            }
+            FpDownloadProgress {
+                state: .sample_state,
+                progress_pct: .sample_pct,
+                indeterminate: false,
+                bytes_label: .bytes_label,
+                speed_label: .speed_label
+            }
+            button "Complete Sample" (onclick: .ToggleState, style: "px-3 py-1 rounded text-xs bg-secondary text-secondary-foreground") {}
+        }
+    }
+
+    on {
+        .Init -> {}
+        .SampleSubmit -> {
+            .submit_count = .submit_count + 1
+            .sample_state = "running"
+            .sample_pct = 68
+        }
+        .ToggleState -> {
+            .sample_state = "completed"
+            .sample_pct = 100
+            .bytes_label = "10.0 MB / 10.0 MB"
+            .speed_label = "done (simulated)"
+        }
+    }
+}

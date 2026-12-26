@@ -1,0 +1,1223 @@
+{
+  "schema": "acs.guides/1",
+  "catalog_version": "0.6.0-rc1",
+  "guides": [
+    {
+      "capability_key": "downloads",
+      "provider": "auto-get",
+      "modes": {
+        "service": {
+          "verdict": "verified",
+          "contract_version": "downloads.fpack/1",
+          "source_ref": "auto-get/docs/specs/downloads-service.md",
+          "reason": "Loopback managed background download service verified with idempotent submit, health gate, and policy isolation.",
+          "alternative": "Embed UI Brick downloadsfp when you only need a standard download UI.",
+          "verified_targets": [
+            {
+              "platform": "linux/arm64",
+              "host": "ace-desktop"
+            },
+            {
+              "platform": "windows/amd64",
+              "host": "ace-desktop"
+            }
+          ],
+          "required_permissions": [
+            "downloads.read"
+          ],
+          "limitations": [
+            "Loopback 127.0.0.1 only; never expose service port externally.",
+            "Must verify GET /api/health returns interface=downloads.fpack/1 before sending credentials.",
+            "Credentials stay inside managed proxy process and never reach frontend JS/UI."
+          ],
+          "errors": "400 unsupported_version | 400 invalid_request | 403 permission_denied | 409 conflict | checksum_mismatch | destination_exists",
+          "snippets": {
+            "deps": "pac.at: back_process: \"managed\", daemon: \"auto-get\"",
+            "imports": "use back.api: dc_list_tasks, dc_submit_task",
+            "mount": "Proxy invokes GET /api/health then POST /api/list with interface_version=downloads.fpack/1",
+            "backend_call": "POST /api/list { \"interface_version\": \"downloads.fpack/1\", \"scope\": \"owner\" }",
+            "checklist": "1) Check /api/health interface; 2) Use unique request_id per submit; 3) Handle 403/409 without auto-retrying writes."
+          },
+          "evidence": {
+            "version": "0.6.0-rc1",
+            "command": "python3 tests/examples/downloads_service_readonly.py",
+            "positive_passed": true,
+            "negative_passed": true,
+            "snippet_sha256": "af3d5249e4ed68825e5d83e50bf269d99b35048989ba1cc9873a34c4c88140dc"
+          }
+        },
+        "static_link": {
+          "verdict": "host_only",
+          "contract_version": "auto-get-download/0.1.0",
+          "source_ref": "auto-get/crates/auto-get-download/Cargo.toml",
+          "link_kind": "rust_source_dep",
+          "reason": "Rust source crate dependency (not a standalone prebuilt static .a/.lib or Auto module); intended for host tools such as auto-man-install.",
+          "alternative": "Use Service downloads.fpack/1 for user apps or UI Brick downloadsfp for AutoUI apps.",
+          "verified_targets": [],
+          "limitations": [
+            "Distinguished as rust_source_dep (not prebuilt_static or auto_module).",
+            "Caller owns HTTP client initialization and drop; bypasses shared desktop queue."
+          ],
+          "errors": "DownloadError::{Transport, ChecksumMismatch, DestinationExists}",
+          "snippets": {
+            "deps": "Cargo.toml: auto-get-download = { version = \"=0.1.0\", path = \"../auto-get/crates/auto-get-download\" }",
+            "imports": "use download_core::{Source, DownloadError, download};",
+            "mount": "Host Rust crate only; no UI mount.",
+            "backend_call": "download_core::download(&source, &target_path)?",
+            "checklist": "1) Pin exact =0.1.0; 2) Verify target dir scope; 3) Release temp .part on cancel."
+          }
+        },
+        "dynamic_link": {
+          "verdict": "not_provided",
+          "contract_version": "none",
+          "source_ref": "auto-get/docs/specs/downloads-service.md",
+          "reason": "AutoGet does not publish a stable C/cdylib dynamic library ABI.",
+          "alternative": "Use loopback Service downloads.fpack/1 or UI Brick downloadsfp.",
+          "verified_targets": [],
+          "limitations": [
+            "No dynamic ABI or unload contract provided."
+          ],
+          "errors": "N/A",
+          "snippets": {
+            "deps": "Not provided — use Service downloads.fpack/1",
+            "imports": "None",
+            "mount": "None",
+            "backend_call": "None",
+            "checklist": "Use Service or UI Brick instead."
+          }
+        },
+        "ape": {
+          "verdict": "design_sample",
+          "contract_version": "ui.status/v1",
+          "source_ref": "auto-lang/docs/specs/ace-migration/ape-host.md",
+          "extension_point": "ui.status/v1",
+          "required_permissions": [
+            "ui.render"
+          ],
+          "reason": "Read-only download status badge is an APE design sample; mounting ui.status/v1 requires ui.render and NEVER grants download write permissions.",
+          "alternative": "Use UI Brick downloadsfp for interactive AutoUI panels or Service downloads.fpack/1 for managed submission.",
+          "verified_targets": [],
+          "limitations": [
+            "Read-only status display only; no submit/cancel capability.",
+            "Requires host support for ui.status/v1 and explicit ui.render permission."
+          ],
+          "errors": "ape.permission | ape.compatibility | ape.resource",
+          "snippets": {
+            "deps": "plugin.atom: schema = \"ape.plugin/v2\", point = \"ui.status/v1\", permissions = [\"ui.render\"]",
+            "imports": "Host ExtensionRegistry::autoedit_default()",
+            "mount": "Host renders UiNode status badge (<= 256 nodes, <= 32 KiB)",
+            "backend_call": "Read-only projection only; zero write calls",
+            "checklist": "1) Request ui.render only; 2) Handle revoke/rollback cleanly."
+          }
+        },
+        "ui_brick": {
+          "verdict": "verified",
+          "contract_version": "downloads.fpack/1",
+          "source_ref": "auto-get/docs/specs/download-center-and-featurepack.md",
+          "reason": "Embeddable AutoUI FeaturePack downloadsfp (namespace downloads) exporting FpDownloadButton, FpDownloadProgress, and FpDownloadList with zero network calls.",
+          "alternative": "Call Service downloads.fpack/1 directly if building a custom UI.",
+          "verified_targets": [
+            {
+              "platform": "linux/arm64",
+              "host": "ace-desktop"
+            },
+            {
+              "platform": "windows/amd64",
+              "host": "ace-desktop"
+            }
+          ],
+          "limitations": [
+            "FpDownloadList expects host-adapted FpTaskView snapshots; components never hold credentials.",
+            "Pin pac.at dep alias as downloadsfp so same-named package.at (fpack) does not collide with lookupfp."
+          ],
+          "errors": "Missing dep downloadsfp or incompatible FpTaskView field shape fails compilation.",
+          "snippets": {
+            "deps": "pac.at: dep downloadsfp { path: \"../auto-get/src/front/components\" }",
+            "imports": "use downloadsfp.fp_download_button: FpDownloadButton\nuse downloadsfp.fp_download_progress: FpDownloadProgress",
+            "mount": "FpDownloadButton { label: \"Download\", disabled: false, on_submit: .SubmitSample }",
+            "backend_call": "Host callback handles submission via downloads.fpack/1 proxy",
+            "checklist": "1) Pin downloadsfp alias; 2) Provide FpTaskView adapter; 3) Unsubscribe on unmount."
+          },
+          "evidence": {
+            "version": "0.6.0-rc1",
+            "command": "python3 tests/studio_guides.py --case examples",
+            "positive_passed": true,
+            "negative_passed": true,
+            "snippet_sha256": "b2d169f4fc7470dfac91a4743a5369decbdca0934a777f98dcdbf7139af62966"
+          }
+        }
+      }
+    },
+    {
+      "capability_key": "quick-lookup",
+      "provider": "auto-lookup",
+      "modes": {
+        "service": {
+          "verdict": "verified",
+          "contract_version": "quick-lookup.fpack/1",
+          "source_ref": "auto-os/docs/specs/communication/quick-lookup-featurepack.md",
+          "reason": "Verified on Windows AMD64 (OS-087) with strict peer identity check and closed status set separating not_found from source_unavailable.",
+          "alternative": "On Linux ARM64, embed UI Brick lookupfp with sample/host callbacks until Linux dictionary broker is delivered.",
+          "verified_targets": [
+            {
+              "platform": "windows/amd64",
+              "host": "ace-desktop"
+            }
+          ],
+          "required_permissions": [
+            "lookup"
+          ],
+          "limitations": [
+            "Windows AMD64 broker verified; Linux ARM64 service target is not yet verified.",
+            "Text <= 512 UTF-8 bytes; query text must never appear in argv, env, or logs."
+          ],
+          "errors": "ok | not_found | unauthorized | version_mismatch | invalid_input | source_unavailable | timeout | peer_unverified",
+          "snippets": {
+            "deps": "apps.manifest: daemon.health_interface = \"quick-lookup.fpack/1\", strict_identity = true",
+            "imports": "POST /api/fp/v1/lookup via ql-broker or managed proxy",
+            "mount": "Pass selection text via stdin/temp file; never pass text on argv",
+            "backend_call": "POST /api/fp/v1/lookup { \"version\": \"quick-lookup.fpack/1\", \"source\": \"en-zh\", \"text\": \"hello\" }",
+            "checklist": "1) Verify peer SHA-256; 2) Distinguish not_found vs source_unavailable; 3) Enforce <= 512B."
+          },
+          "evidence": {
+            "version": "0.6.0-rc1",
+            "command": "ql-broker verify-install (Windows OS-087 baseline)",
+            "positive_passed": true,
+            "negative_passed": true,
+            "snippet_sha256": "300c55eb09a1f828858704640ef5a4dec82a34ccb442da46699acbcf39503acc"
+          }
+        },
+        "static_link": {
+          "verdict": "not_provided",
+          "contract_version": "none",
+          "source_ref": "auto-os/docs/specs/communication/quick-lookup-featurepack.md",
+          "reason": "AutoLookup exposes a loopback service and UI Brick; no public static library API is published.",
+          "alternative": "Use Service quick-lookup.fpack/1 or UI Brick lookupfp.",
+          "verified_targets": [],
+          "limitations": [
+            "Dictionary SQLite access stays behind quick-lookup service."
+          ],
+          "errors": "N/A",
+          "snippets": {
+            "deps": "Not provided",
+            "imports": "None",
+            "mount": "None",
+            "backend_call": "None",
+            "checklist": "Use Service or UI Brick lookupfp."
+          }
+        },
+        "dynamic_link": {
+          "verdict": "not_provided",
+          "contract_version": "none",
+          "source_ref": "auto-os/docs/specs/communication/quick-lookup-featurepack.md",
+          "reason": "No dynamic library ABI is published for AutoLookup.",
+          "alternative": "Use Service quick-lookup.fpack/1 or UI Brick lookupfp.",
+          "verified_targets": [],
+          "limitations": [
+            "No cdylib export."
+          ],
+          "errors": "N/A",
+          "snippets": {
+            "deps": "Not provided",
+            "imports": "None",
+            "mount": "None",
+            "backend_call": "None",
+            "checklist": "Use Service or UI Brick lookupfp."
+          }
+        },
+        "ape": {
+          "verdict": "not_provided",
+          "contract_version": "none",
+          "source_ref": "auto-os/docs/specs/communication/quick-lookup-featurepack.md",
+          "reason": "Quick Lookup does not ship an APE plugin extension point in v0.6.",
+          "alternative": "Use UI Brick lookupfp inside AutoUI apps.",
+          "verified_targets": [],
+          "limitations": [
+            "No APE extension point registered."
+          ],
+          "errors": "ape.compatibility",
+          "snippets": {
+            "deps": "Not provided",
+            "imports": "None",
+            "mount": "None",
+            "backend_call": "None",
+            "checklist": "Use UI Brick lookupfp."
+          }
+        },
+        "ui_brick": {
+          "verdict": "verified",
+          "contract_version": "quick-lookup.fpack/1",
+          "source_ref": "auto-lookup/src/front/components/package.at",
+          "reason": "Embeddable AutoUI FeaturePack lookupfp (namespace lookup) exporting FpLookupPanel driven purely by props and host callbacks.",
+          "alternative": "Call Service quick-lookup.fpack/1 if rendering a custom dictionary UI.",
+          "verified_targets": [
+            {
+              "platform": "linux/arm64",
+              "host": "ace-desktop"
+            },
+            {
+              "platform": "windows/amd64",
+              "host": "ace-desktop"
+            }
+          ],
+          "limitations": [
+            "Pin pac.at dep alias as lookupfp to keep namespace lookup isolated from downloadsfp.",
+            "Panel never touches credentials or network directly."
+          ],
+          "errors": "Missing dep lookupfp or mismatched callback message signature.",
+          "snippets": {
+            "deps": "pac.at: dep lookupfp { path: \"../auto-lookup/src/front/components\" }",
+            "imports": "use lookupfp.fp_lookup_panel: FpLookupPanel",
+            "mount": "FpLookupPanel { query_text: .q, lookup_state: .state, items: .entries, on_submit: .DoLookup }",
+            "backend_call": "Host callback executes lookup or supplies sample data",
+            "checklist": "1) Pin lookupfp alias; 2) Guard stale responses with generation id; 3) Reset on close."
+          },
+          "evidence": {
+            "version": "0.6.0-rc1",
+            "command": "python3 tests/studio_guides.py --case matrix",
+            "positive_passed": true,
+            "negative_passed": true,
+            "snippet_sha256": "2db4a0332ce47d341b9544ecf119537682813f5c3957927664995af7f5c68165"
+          }
+        }
+      }
+    },
+    {
+      "capability_key": "settings",
+      "provider": "auto-os-config",
+      "modes": {
+        "service": {
+          "verdict": "host_only",
+          "contract_version": "autoos.settings/1",
+          "source_ref": "auto-os-config/auto/pac.at",
+          "reason": "Loopback config daemon (:17701) is managed by AutoOS Settings host; general apps do not mutate arbitrary system config.",
+          "alternative": "Register a module declaration with auto-os-config or open Settings via acs-route/1.",
+          "verified_targets": [],
+          "limitations": [
+            "Host-managed daemon; scoped to registered system modules."
+          ],
+          "errors": "HTTP 403 | 404 | transport_error",
+          "snippets": {
+            "deps": "pac.at: daemon: \"autoos\"",
+            "imports": "use back.api: system_info, fetchModulesRaw",
+            "mount": "System Settings host page only",
+            "backend_call": "GET /api/system-info (loopback AUTOOS_DAEMON)",
+            "checklist": "1) Never write arbitrary host files; 2) Respect read_only flag."
+          }
+        },
+        "static_link": {
+          "verdict": "host_only",
+          "contract_version": "auto-os-config-back/0.1.0",
+          "source_ref": "auto-os-config/auto-os-config-back/Cargo.toml",
+          "link_kind": "rust_source_dep",
+          "reason": "Cargo.toml declares crate-type = [\"cdylib\", \"rlib\"] for internal host embedding; not a general-purpose third-party SDK.",
+          "alternative": "Register declarative module schema instead of linking backend internals.",
+          "verified_targets": [],
+          "limitations": [
+            "Rust rlib source dep tied to matching auto-host-runtime revision."
+          ],
+          "errors": "Compile-time ABI mismatch if auto-host-runtime differs.",
+          "snippets": {
+            "deps": "Cargo.toml: auto-os-config-back (rlib, host internal)",
+            "imports": "use auto_os_config_back;",
+            "mount": "Host crate only",
+            "backend_call": "Managed by AutoOS Settings host",
+            "checklist": "Do not link from general user applications."
+          }
+        },
+        "dynamic_link": {
+          "verdict": "host_only",
+          "contract_version": "plan-061/cdylib-v1",
+          "required_abi": "plan-061/cdylib-v1",
+          "source_ref": "auto-os-config/auto-os-config-back/Cargo.toml",
+          "reason": "cdylib (auto_os_config_back.dll / libauto_os_config_back.so) is loaded exclusively by AutoOS desktop host via backend_abi::load_backend_cdylib; arbitrary app loading is unsupported.",
+          "alternative": "Use Settings host UI or declarative settings schema.",
+          "verified_targets": [],
+          "limitations": [
+            "Strict Plan 061 ABI version check; mismatched ABI refuses load cleanly.",
+            "Host controls symbol resolution and unload lifecycle; no standalone SDK distribution."
+          ],
+          "errors": "abi_mismatch | symbol_missing | load_refused",
+          "snippets": {
+            "deps": "pac.at: back: { project: \"../auto-os-config-back\" }",
+            "imports": "Host backend_abi::load_backend_cdylib(\"auto_os_config_back\")",
+            "mount": "Host-only native bridge",
+            "backend_call": "Invoked via checked #[api] contract only",
+            "checklist": "1) Verify exact ABI version; 2) Unload only after host drains in-flight calls."
+          }
+        },
+        "ape": {
+          "verdict": "host_only",
+          "contract_version": "ui.settings/v1",
+          "extension_point": "ui.settings/v1",
+          "source_ref": "auto-lang/docs/specs/ace-migration/ape-host.md",
+          "reason": "APE ui.settings/v1 auto-derives settings forms from plugin.atom Atom Schema inside hosts like AutoEdit/AutoMan.",
+          "alternative": "Use Settings module registry for OS-level settings.",
+          "verified_targets": [],
+          "limitations": [
+            "Scoped to per-plugin bounded KV storage (<= 64 KiB)."
+          ],
+          "errors": "ape.resource (out-of-range int/enum) | ape.permission",
+          "snippets": {
+            "deps": "plugin.atom: schema = \"ape.plugin/v2\", point = \"ui.settings/v1\"",
+            "imports": "Host derive_settings_form + validate_and_persist_setting",
+            "mount": "Auto-derived by host Settings panel",
+            "backend_call": "PluginStorage key settings.<key> (<= 64 KiB)",
+            "checklist": "1) Declare static bool/int/str/enum bounds; 2) No dynamic expressions."
+          }
+        },
+        "ui_brick": {
+          "verdict": "not_provided",
+          "contract_version": "none",
+          "source_ref": "auto-os/docs/roadmaps/autoos-capability-system.md",
+          "reason": "Generic embeddable Settings UI Brick is not yet published in v0.6 (tracked under ACS-03).",
+          "alternative": "Navigate users to AutoOS Settings via acs-route/1.",
+          "verified_targets": [],
+          "limitations": [
+            "No public fpack export yet."
+          ],
+          "errors": "N/A",
+          "snippets": {
+            "deps": "Not provided in v0.6",
+            "imports": "None",
+            "mount": "None",
+            "backend_call": "None",
+            "checklist": "Link to AutoOS Settings instead."
+          }
+        }
+      }
+    },
+    {
+      "capability_key": "install",
+      "provider": "auto-man",
+      "modes": {
+        "service": {
+          "verdict": "host_only",
+          "contract_version": "auto.install/1",
+          "source_ref": "auto-man/docs/specs/software/install-provider.md",
+          "reason": "Software installation requires privileged host approval and audit trail.",
+          "alternative": "Direct users to AutoMan or Auto Store when a provider is missing.",
+          "verified_targets": [],
+          "limitations": [
+            "General apps cannot silently trigger package installation."
+          ],
+          "errors": "permission_denied | signature_invalid | hash_mismatch",
+          "snippets": {
+            "deps": "Host privileged install provider auto.install/1",
+            "imports": "auto-man install CLI / service contract",
+            "mount": "Privileged confirmation prompt required",
+            "backend_call": "auto.install/1 plan -> confirm -> apply",
+            "checklist": "1) Show target & version before apply; 2) Verify SHA-256."
+          }
+        },
+        "static_link": {
+          "verdict": "host_only",
+          "contract_version": "auto-man-install/0.1.0",
+          "source_ref": "auto-man/crates/auto-man-install/Cargo.toml",
+          "link_kind": "rust_source_dep",
+          "reason": "Rust source crate dependency (crates/auto-man-install, UI-free install core); explicitly distinct from prebuilt static archives and Auto modules.",
+          "alternative": "Use auto.install/1 host workflow for user apps.",
+          "verified_targets": [],
+          "limitations": [
+            "Classified as rust_source_dep (not prebuilt_static or auto_module).",
+            "Requires initializing persistent task store and cleanly dropping handles on shutdown."
+          ],
+          "errors": "InstallError::{SignatureInvalid, HashMismatch, Conflict}",
+          "snippets": {
+            "deps": "Cargo.toml: auto-man-install = { version = \"0.1.0\", path = \"../auto-man/crates/auto-man-install\" }",
+            "imports": "use auto_man_install::{Catalog, Inventory, Planner};",
+            "mount": "UI-free Rust host crate",
+            "backend_call": "Planner::plan(&catalog, &inventory)?",
+            "checklist": "1) Pin exact crate version; 2) Initialize & drop persistent task store cleanly."
+          }
+        },
+        "dynamic_link": {
+          "verdict": "not_provided",
+          "contract_version": "none",
+          "source_ref": "auto-man/crates/auto-man-install/Cargo.toml",
+          "reason": "auto-man-install does not export a cdylib or C ABI.",
+          "alternative": "Use Rust source crate auto-man-install (host-only) or auto.install/1.",
+          "verified_targets": [],
+          "limitations": [
+            "No dynamic library artifact."
+          ],
+          "errors": "N/A",
+          "snippets": {
+            "deps": "Not provided",
+            "imports": "None",
+            "mount": "None",
+            "backend_call": "None",
+            "checklist": "Use host Rust crate or auto.install/1."
+          }
+        },
+        "ape": {
+          "verdict": "host_only",
+          "contract_version": "tool.command/v1",
+          "extension_point": "tool.command/v1",
+          "source_ref": "auto-lang/docs/specs/ace-migration/ape-host.md",
+          "reason": "ExtensionRegistry::automan_default() registers tool.command/v1 for AutoMan developer tooling extensions.",
+          "alternative": "Use standard CLI subcommands outside AutoMan.",
+          "verified_targets": [],
+          "limitations": [
+            "Scoped strictly to automan host; rejected on other hosts with ape.compatibility."
+          ],
+          "errors": "ape.compatibility | ape.permission",
+          "snippets": {
+            "deps": "plugin.atom: schema = \"ape.plugin/v2\", host = \"automan\", point = \"tool.command/v1\"",
+            "imports": "auto_ape::host_sdk::ApeHostSdk",
+            "mount": "AutoMan CLI extension point",
+            "backend_call": "auto ape test / auto ape dev",
+            "checklist": "1) Declare host=automan; 2) Sign with Ed25519 for remote distribution."
+          }
+        },
+        "ui_brick": {
+          "verdict": "unverified",
+          "contract_version": "auto.install/1",
+          "source_ref": "auto-man/docs/specs/software/install-ui.md",
+          "reason": "installfp search component exists in AutoMan docs but is unverified for general Spark Linux ARM64 embedding in v0.6.",
+          "alternative": "Link to AutoMan install UI when available.",
+          "verified_targets": [],
+          "limitations": [
+            "Not verified for general cross-app embedding on Spark Linux ARM64."
+          ],
+          "errors": "unverified_target",
+          "snippets": {
+            "deps": "installfp (unverified in v0.6)",
+            "imports": "Pending cross-app verification",
+            "mount": "Pending verification",
+            "backend_call": "None",
+            "checklist": "Do not display fake install buttons before verification passes."
+          }
+        }
+      }
+    },
+    {
+      "capability_key": "syslog",
+      "provider": "auto-syslog",
+      "modes": {
+        "service": {
+          "verdict": "host_only",
+          "contract_version": "autoos.syslog/1",
+          "source_ref": "auto-os/docs/specs/shell/acs-discovery.md",
+          "reason": "Desktop host manages the syslog ring buffer and delivers redacted snapshots to approved viewers.",
+          "alternative": "Inspect approved logs in Settings -> System Capabilities.",
+          "verified_targets": [],
+          "limitations": [
+            "Scoped to host-approved log entries only."
+          ],
+          "errors": "permission_denied",
+          "snippets": {
+            "deps": "Host builtin syslog ring buffer",
+            "imports": "auto_ui_runtime::ui::syslog::snapshot",
+            "mount": "Host surface 039-syslog",
+            "backend_call": "Read-only host snapshot stream",
+            "checklist": "Never log credentials or raw user selections."
+          }
+        },
+        "static_link": {
+          "verdict": "not_provided",
+          "contract_version": "none",
+          "source_ref": "auto-os/docs/specs/shell/acs-discovery.md",
+          "reason": "Syslog is host-builtin; no standalone static library is distributed.",
+          "alternative": "Emit structured log events via host runtime.",
+          "verified_targets": [],
+          "limitations": [
+            "Host-managed."
+          ],
+          "errors": "N/A",
+          "snippets": {
+            "deps": "Not provided",
+            "imports": "None",
+            "mount": "None",
+            "backend_call": "None",
+            "checklist": "Use host runtime logging."
+          }
+        },
+        "dynamic_link": {
+          "verdict": "not_provided",
+          "contract_version": "none",
+          "source_ref": "auto-os/docs/specs/shell/acs-discovery.md",
+          "reason": "No dynamic library ABI is published for syslog.",
+          "alternative": "Use host runtime logging.",
+          "verified_targets": [],
+          "limitations": [
+            "No cdylib export."
+          ],
+          "errors": "N/A",
+          "snippets": {
+            "deps": "Not provided",
+            "imports": "None",
+            "mount": "None",
+            "backend_call": "None",
+            "checklist": "Use host runtime logging."
+          }
+        },
+        "ape": {
+          "verdict": "verified",
+          "contract_version": "editor.syntax/v1",
+          "extension_point": "editor.syntax/v1",
+          "required_permissions": [
+            "editor.read"
+          ],
+          "source_ref": "auto-lang/docs/specs/ace-migration/ape-host.md",
+          "reason": "Delivered APE host extension (PLAN-1183/1198/1199) demonstrating full authorize, activate, revoke, update, and rollback lifecycle with strict permission & extension-point gating.",
+          "alternative": "Use host builtin diagnostics when outside APE-enabled hosts.",
+          "verified_targets": [
+            {
+              "platform": "linux/arm64",
+              "host": "autoedit"
+            },
+            {
+              "platform": "windows/amd64",
+              "host": "autoedit"
+            }
+          ],
+          "limitations": [
+            "Requires registered extension point editor.syntax/v1 and editor.read permission.",
+            "Resource payload <= 8 KiB / 64 rules; ABC <= 256 KiB with 250k step & 50ms budget; third-party source rejected."
+          ],
+          "errors": "ape.permission | ape.compatibility | ape.budget | ape.cancelled",
+          "snippets": {
+            "deps": "plugin.atom: schema = \"ape.plugin/v2\", point = \"editor.syntax/v1\", permissions = [\"editor.read\"]",
+            "imports": "auto-ape --host autoedit authorize <root> <plugin_id>",
+            "mount": "PackageStore::for_host(root, \"autoedit\") atomic catalog swap",
+            "backend_call": "Provider::highlight_with_cancel(input, &cancel_flag)",
+            "checklist": "1) Verify Ed25519 signature; 2) Keep update pending on new permission; 3) Support rollback & revoke."
+          },
+          "evidence": {
+            "version": "0.6.0-rc1",
+            "command": "python3 tests/studio_guides.py --case examples",
+            "positive_passed": true,
+            "negative_passed": true,
+            "snippet_sha256": "2217fea84ac6055443aacec277442278b07902cc140b769899dfead5c518cb9a"
+          }
+        },
+        "ui_brick": {
+          "verdict": "not_provided",
+          "contract_version": "none",
+          "source_ref": "auto-os/docs/specs/shell/acs-discovery.md",
+          "reason": "No standalone embeddable syslog Brick in v0.6.",
+          "alternative": "Open 039-syslog or Settings -> System Capabilities.",
+          "verified_targets": [],
+          "limitations": [
+            "Host viewer only."
+          ],
+          "errors": "N/A",
+          "snippets": {
+            "deps": "Not provided",
+            "imports": "None",
+            "mount": "None",
+            "backend_call": "None",
+            "checklist": "Use 039-syslog."
+          }
+        }
+      }
+    },
+    {
+      "capability_key": "clipboard",
+      "provider": "auto-ui-platform",
+      "modes": {
+        "service": {
+          "verdict": "host_only",
+          "contract_version": "autoos.clipboard/1",
+          "source_ref": "auto-ui/docs/specs/runtime/rq-execution-input-and-host-services.md",
+          "reason": "Platform-delegated clipboard gate managed by AutoUI host; passive background reading is forbidden.",
+          "alternative": "Bind explicit user copy/paste gestures in AutoUI.",
+          "verified_targets": [],
+          "limitations": [
+            "Requires explicit user action; never polled passively."
+          ],
+          "errors": "clipboard_denied | format_unsupported",
+          "snippets": {
+            "deps": "Platform host clipboard capability",
+            "imports": "AutoUI host clipboard action",
+            "mount": "Triggered only by user Copy/Paste",
+            "backend_call": "Host gated write/read",
+            "checklist": "Never read personal clipboard on page load."
+          }
+        },
+        "static_link": {
+          "verdict": "not_provided",
+          "contract_version": "none",
+          "source_ref": "auto-ui/docs/specs/runtime/rq-execution-input-and-host-services.md",
+          "reason": "Platform-delegated through AutoUI runtime.",
+          "alternative": "Use AutoUI clipboard action.",
+          "verified_targets": [],
+          "limitations": [
+            "No standalone static lib."
+          ],
+          "errors": "N/A",
+          "snippets": {
+            "deps": "Not provided",
+            "imports": "None",
+            "mount": "None",
+            "backend_call": "None",
+            "checklist": "Use AutoUI runtime."
+          }
+        },
+        "dynamic_link": {
+          "verdict": "not_provided",
+          "contract_version": "none",
+          "source_ref": "auto-ui/docs/specs/runtime/rq-execution-input-and-host-services.md",
+          "reason": "No public dynamic library.",
+          "alternative": "Use AutoUI clipboard action.",
+          "verified_targets": [],
+          "limitations": [
+            "No cdylib."
+          ],
+          "errors": "N/A",
+          "snippets": {
+            "deps": "Not provided",
+            "imports": "None",
+            "mount": "None",
+            "backend_call": "None",
+            "checklist": "Use AutoUI runtime."
+          }
+        },
+        "ape": {
+          "verdict": "not_provided",
+          "contract_version": "none",
+          "source_ref": "auto-lang/docs/specs/ace-migration/ape-host.md",
+          "reason": "Plugins cannot access raw system clipboard.",
+          "alternative": "Return structured text through approved extension outputs.",
+          "verified_targets": [],
+          "limitations": [
+            "Clipboard excluded from APE sandbox."
+          ],
+          "errors": "ape.permission",
+          "snippets": {
+            "deps": "Not provided",
+            "imports": "None",
+            "mount": "None",
+            "backend_call": "None",
+            "checklist": "Use approved APE outputs."
+          }
+        },
+        "ui_brick": {
+          "verdict": "not_provided",
+          "contract_version": "none",
+          "source_ref": "auto-os/docs/roadmaps/autoos-capability-system.md",
+          "reason": "Clipboard history panel is gated separately under ACS-12.",
+          "alternative": "Use standard AutoUI input/copy actions.",
+          "verified_targets": [],
+          "limitations": [
+            "No Brick in v0.6."
+          ],
+          "errors": "N/A",
+          "snippets": {
+            "deps": "Not provided",
+            "imports": "None",
+            "mount": "None",
+            "backend_call": "None",
+            "checklist": "Use standard AutoUI copy actions."
+          }
+        }
+      }
+    },
+    {
+      "capability_key": "file-reveal",
+      "provider": "auto-explorer",
+      "modes": {
+        "service": {
+          "verdict": "host_only",
+          "contract_version": "autoos.file-reveal/1",
+          "source_ref": "auto-get/docs/specs/downloads-service.md",
+          "reason": "Reveals only completed, principal-authorized file references inside File Manager.",
+          "alternative": "Use completed task receipt reveal.",
+          "verified_targets": [],
+          "limitations": [
+            "Rejects expired or unauthorized file references."
+          ],
+          "errors": "409 conflict | 403 permission_denied",
+          "snippets": {
+            "deps": "027-file-manager host entry",
+            "imports": "POST /api/reveal { task_id }",
+            "mount": "User click only",
+            "backend_call": "POST /api/reveal",
+            "checklist": "Verify task completed and reference valid."
+          }
+        },
+        "static_link": {
+          "verdict": "not_provided",
+          "contract_version": "none",
+          "source_ref": "auto-get/docs/specs/downloads-service.md",
+          "reason": "No static library.",
+          "alternative": "Use file-reveal service.",
+          "verified_targets": [],
+          "limitations": [
+            "None"
+          ],
+          "errors": "N/A",
+          "snippets": {
+            "deps": "Not provided",
+            "imports": "None",
+            "mount": "None",
+            "backend_call": "None",
+            "checklist": "Use service."
+          }
+        },
+        "dynamic_link": {
+          "verdict": "not_provided",
+          "contract_version": "none",
+          "source_ref": "auto-get/docs/specs/downloads-service.md",
+          "reason": "No dynamic library.",
+          "alternative": "Use file-reveal service.",
+          "verified_targets": [],
+          "limitations": [
+            "None"
+          ],
+          "errors": "N/A",
+          "snippets": {
+            "deps": "Not provided",
+            "imports": "None",
+            "mount": "None",
+            "backend_call": "None",
+            "checklist": "Use service."
+          }
+        },
+        "ape": {
+          "verdict": "not_provided",
+          "contract_version": "none",
+          "source_ref": "auto-lang/docs/specs/ace-migration/ape-host.md",
+          "reason": "Not exposed as an APE extension point.",
+          "alternative": "Use host reveal command.",
+          "verified_targets": [],
+          "limitations": [
+            "None"
+          ],
+          "errors": "ape.compatibility",
+          "snippets": {
+            "deps": "Not provided",
+            "imports": "None",
+            "mount": "None",
+            "backend_call": "None",
+            "checklist": "Use host command."
+          }
+        },
+        "ui_brick": {
+          "verdict": "not_provided",
+          "contract_version": "none",
+          "source_ref": "auto-get/docs/specs/download-center-and-featurepack.md",
+          "reason": "Triggered via host callback on FpDownloadList action rather than a standalone Brick.",
+          "alternative": "Handle on_action reveal in host.",
+          "verified_targets": [],
+          "limitations": [
+            "Callback-driven."
+          ],
+          "errors": "N/A",
+          "snippets": {
+            "deps": "Use downloadsfp FpDownloadList on_action",
+            "imports": "None",
+            "mount": "None",
+            "backend_call": "None",
+            "checklist": "Wire on_action in host."
+          }
+        }
+      }
+    },
+    {
+      "capability_key": "notes",
+      "provider": "auto-notes",
+      "modes": {
+        "service": {
+          "verdict": "unverified",
+          "contract_version": "notes.fpack/1",
+          "source_ref": "auto-os/docs/specs/communication/featurepack-v0.md",
+          "reason": "Notes capture service exists on Windows (ACS-02); Spark Linux ARM64 cross-app verification pending.",
+          "alternative": "Use simulated composer template in v0.6 Studio.",
+          "verified_targets": [],
+          "limitations": [
+            "Requires explicit scope & attachment validation before writing."
+          ],
+          "errors": "permission_denied | invalid_attachment",
+          "snippets": {
+            "deps": "daemon: 015-notes",
+            "imports": "POST /api/fp/note/capture",
+            "mount": "User confirmation before write",
+            "backend_call": "POST /api/fp/note/capture",
+            "checklist": "Validate scope & source attribution."
+          }
+        },
+        "static_link": {
+          "verdict": "not_provided",
+          "contract_version": "none",
+          "source_ref": "auto-os/docs/specs/communication/featurepack-v0.md",
+          "reason": "No static library.",
+          "alternative": "Use notes.fpack/1.",
+          "verified_targets": [],
+          "limitations": [
+            "None"
+          ],
+          "errors": "N/A",
+          "snippets": {
+            "deps": "Not provided",
+            "imports": "None",
+            "mount": "None",
+            "backend_call": "None",
+            "checklist": "Use service."
+          }
+        },
+        "dynamic_link": {
+          "verdict": "not_provided",
+          "contract_version": "none",
+          "source_ref": "auto-os/docs/specs/communication/featurepack-v0.md",
+          "reason": "No dynamic library.",
+          "alternative": "Use notes.fpack/1.",
+          "verified_targets": [],
+          "limitations": [
+            "None"
+          ],
+          "errors": "N/A",
+          "snippets": {
+            "deps": "Not provided",
+            "imports": "None",
+            "mount": "None",
+            "backend_call": "None",
+            "checklist": "Use service."
+          }
+        },
+        "ape": {
+          "verdict": "not_provided",
+          "contract_version": "none",
+          "source_ref": "auto-lang/docs/specs/ace-migration/ape-host.md",
+          "reason": "No APE extension point in v0.6.",
+          "alternative": "Use notes.fpack/1.",
+          "verified_targets": [],
+          "limitations": [
+            "None"
+          ],
+          "errors": "ape.compatibility",
+          "snippets": {
+            "deps": "Not provided",
+            "imports": "None",
+            "mount": "None",
+            "backend_call": "None",
+            "checklist": "Use service."
+          }
+        },
+        "ui_brick": {
+          "verdict": "unverified",
+          "contract_version": "notes.fpack/1",
+          "source_ref": "auto-os/docs/specs/communication/featurepack-v0.md",
+          "reason": "Editor panel not packaged as standalone Brick for Spark v0.6.",
+          "alternative": "Navigate to 015-notes.",
+          "verified_targets": [],
+          "limitations": [
+            "Unverified on Spark."
+          ],
+          "errors": "N/A",
+          "snippets": {
+            "deps": "Unverified",
+            "imports": "None",
+            "mount": "None",
+            "backend_call": "None",
+            "checklist": "Navigate to 015-notes."
+          }
+        }
+      }
+    },
+    {
+      "capability_key": "notifications",
+      "provider": "auto-os-shell",
+      "modes": {
+        "service": {
+          "verdict": "host_only",
+          "contract_version": "autoos.notifications/1",
+          "source_ref": "auto-os/docs/design/12-acs-capability-center.md",
+          "reason": "Notifications accept only completion status and approved navigation targets (no arbitrary raw data).",
+          "alternative": "Use in-app status banner.",
+          "verified_targets": [],
+          "limitations": [
+            "No raw user payload in notification body."
+          ],
+          "errors": "permission_denied | target_not_approved",
+          "snippets": {
+            "deps": "Host shell notification channel",
+            "imports": "Host notification API",
+            "mount": "Host toast",
+            "backend_call": "notify(status, approved_target_ref)",
+            "checklist": "Pass only status and approved jump target."
+          }
+        },
+        "static_link": {
+          "verdict": "not_provided",
+          "contract_version": "none",
+          "source_ref": "auto-os/docs/design/12-acs-capability-center.md",
+          "reason": "Host-managed.",
+          "alternative": "Use host notification channel.",
+          "verified_targets": [],
+          "limitations": [
+            "None"
+          ],
+          "errors": "N/A",
+          "snippets": {
+            "deps": "Not provided",
+            "imports": "None",
+            "mount": "None",
+            "backend_call": "None",
+            "checklist": "Use host channel."
+          }
+        },
+        "dynamic_link": {
+          "verdict": "not_provided",
+          "contract_version": "none",
+          "source_ref": "auto-os/docs/design/12-acs-capability-center.md",
+          "reason": "Host-managed.",
+          "alternative": "Use host notification channel.",
+          "verified_targets": [],
+          "limitations": [
+            "None"
+          ],
+          "errors": "N/A",
+          "snippets": {
+            "deps": "Not provided",
+            "imports": "None",
+            "mount": "None",
+            "backend_call": "None",
+            "checklist": "Use host channel."
+          }
+        },
+        "ape": {
+          "verdict": "not_provided",
+          "contract_version": "none",
+          "source_ref": "auto-lang/docs/specs/ace-migration/ape-host.md",
+          "reason": "Plugins cannot emit OS notifications directly.",
+          "alternative": "Return host diagnostic item.",
+          "verified_targets": [],
+          "limitations": [
+            "Excluded from APE sandbox."
+          ],
+          "errors": "ape.permission",
+          "snippets": {
+            "deps": "Not provided",
+            "imports": "None",
+            "mount": "None",
+            "backend_call": "None",
+            "checklist": "Use APE diagnostics."
+          }
+        },
+        "ui_brick": {
+          "verdict": "not_provided",
+          "contract_version": "none",
+          "source_ref": "auto-os/docs/design/12-acs-capability-center.md",
+          "reason": "Rendered by OS shell.",
+          "alternative": "Use host notification channel.",
+          "verified_targets": [],
+          "limitations": [
+            "None"
+          ],
+          "errors": "N/A",
+          "snippets": {
+            "deps": "Not provided",
+            "imports": "None",
+            "mount": "None",
+            "backend_call": "None",
+            "checklist": "Use host channel."
+          }
+        }
+      }
+    },
+    {
+      "capability_key": "screenshot",
+      "provider": "auto-ui-platform",
+      "modes": {
+        "service": {
+          "verdict": "unverified",
+          "contract_version": "autoos.screenshot/1",
+          "source_ref": "auto-os/docs/roadmaps/autoos-capability-system.md",
+          "reason": "Platform screenshot tool exists interactively, but general AutoOS screenshot API is not yet published.",
+          "alternative": "Use simulated screenshot attachment in Studio Composer.",
+          "verified_targets": [],
+          "limitations": [
+            "Never captures screen without explicit user trigger."
+          ],
+          "errors": "cancelled | permission_denied",
+          "snippets": {
+            "deps": "Platform delegated capture",
+            "imports": "Pending formal API",
+            "mount": "User-triggered only",
+            "backend_call": "Pending formal API",
+            "checklist": "Always handle user cancellation cleanly."
+          }
+        },
+        "static_link": {
+          "verdict": "not_provided",
+          "contract_version": "none",
+          "source_ref": "auto-os/docs/roadmaps/autoos-capability-system.md",
+          "reason": "Platform-delegated.",
+          "alternative": "Wait for formal API.",
+          "verified_targets": [],
+          "limitations": [
+            "None"
+          ],
+          "errors": "N/A",
+          "snippets": {
+            "deps": "Not provided",
+            "imports": "None",
+            "mount": "None",
+            "backend_call": "None",
+            "checklist": "Platform delegated."
+          }
+        },
+        "dynamic_link": {
+          "verdict": "not_provided",
+          "contract_version": "none",
+          "source_ref": "auto-os/docs/roadmaps/autoos-capability-system.md",
+          "reason": "Platform-delegated.",
+          "alternative": "Wait for formal API.",
+          "verified_targets": [],
+          "limitations": [
+            "None"
+          ],
+          "errors": "N/A",
+          "snippets": {
+            "deps": "Not provided",
+            "imports": "None",
+            "mount": "None",
+            "backend_call": "None",
+            "checklist": "Platform delegated."
+          }
+        },
+        "ape": {
+          "verdict": "not_provided",
+          "contract_version": "none",
+          "source_ref": "auto-lang/docs/specs/ace-migration/ape-host.md",
+          "reason": "Screen capture is forbidden from APE plugins.",
+          "alternative": "None.",
+          "verified_targets": [],
+          "limitations": [
+            "Security boundary."
+          ],
+          "errors": "ape.permission",
+          "snippets": {
+            "deps": "Not provided",
+            "imports": "None",
+            "mount": "None",
+            "backend_call": "None",
+            "checklist": "Not available to APE."
+          }
+        },
+        "ui_brick": {
+          "verdict": "not_provided",
+          "contract_version": "none",
+          "source_ref": "auto-os/docs/roadmaps/autoos-capability-system.md",
+          "reason": "No screenshot UI Brick in v0.6.",
+          "alternative": "Use platform capture overlay.",
+          "verified_targets": [],
+          "limitations": [
+            "None"
+          ],
+          "errors": "N/A",
+          "snippets": {
+            "deps": "Not provided",
+            "imports": "None",
+            "mount": "None",
+            "backend_call": "None",
+            "checklist": "Use platform overlay."
+          }
+        }
+      }
+    },
+    {
+      "capability_key": "work-items",
+      "provider": "auto-todo",
+      "modes": {
+        "service": {
+          "verdict": "unverified",
+          "contract_version": "work-items.fpack/1",
+          "source_ref": "auto-os/docs/specs/communication/work-items-featurepack-hosting.md",
+          "reason": "Work-items hosting delivered for Notes/Calendar (OS-092/094); general cross-app Spark verification pending.",
+          "alternative": "Navigate to 013-todo.",
+          "verified_targets": [],
+          "limitations": [
+            "Two scopes (tasks vs calendar) are strictly isolated."
+          ],
+          "errors": "permission_denied | scope_mismatch",
+          "snippets": {
+            "deps": "daemon: 013-todo",
+            "imports": "work-items.fpack/1 proxy",
+            "mount": "Scoped consumer",
+            "backend_call": "POST /api/fp/work-items/list",
+            "checklist": "Isolate task vs calendar scopes."
+          }
+        },
+        "static_link": {
+          "verdict": "not_provided",
+          "contract_version": "none",
+          "source_ref": "auto-os/docs/specs/communication/work-items-featurepack-hosting.md",
+          "reason": "No static library.",
+          "alternative": "Use work-items.fpack/1.",
+          "verified_targets": [],
+          "limitations": [
+            "None"
+          ],
+          "errors": "N/A",
+          "snippets": {
+            "deps": "Not provided",
+            "imports": "None",
+            "mount": "None",
+            "backend_call": "None",
+            "checklist": "Use service."
+          }
+        },
+        "dynamic_link": {
+          "verdict": "not_provided",
+          "contract_version": "none",
+          "source_ref": "auto-os/docs/specs/communication/work-items-featurepack-hosting.md",
+          "reason": "No dynamic library.",
+          "alternative": "Use work-items.fpack/1.",
+          "verified_targets": [],
+          "limitations": [
+            "None"
+          ],
+          "errors": "N/A",
+          "snippets": {
+            "deps": "Not provided",
+            "imports": "None",
+            "mount": "None",
+            "backend_call": "None",
+            "checklist": "Use service."
+          }
+        },
+        "ape": {
+          "verdict": "not_provided",
+          "contract_version": "none",
+          "source_ref": "auto-lang/docs/specs/ace-migration/ape-host.md",
+          "reason": "No APE extension point.",
+          "alternative": "Use work-items.fpack/1.",
+          "verified_targets": [],
+          "limitations": [
+            "None"
+          ],
+          "errors": "ape.compatibility",
+          "snippets": {
+            "deps": "Not provided",
+            "imports": "None",
+            "mount": "None",
+            "backend_call": "None",
+            "checklist": "Use service."
+          }
+        },
+        "ui_brick": {
+          "verdict": "unverified",
+          "contract_version": "work-items.fpack/1",
+          "source_ref": "auto-os/docs/specs/communication/work-items-featurepack-hosting.md",
+          "reason": "Work-items panel hosted in Notes/Calendar; standalone Spark verification pending.",
+          "alternative": "Navigate to 013-todo.",
+          "verified_targets": [],
+          "limitations": [
+            "Pending standalone verification."
+          ],
+          "errors": "N/A",
+          "snippets": {
+            "deps": "Unverified",
+            "imports": "None",
+            "mount": "None",
+            "backend_call": "None",
+            "checklist": "Navigate to 013-todo."
+          }
+        }
+      }
+    }
+  ]
+}

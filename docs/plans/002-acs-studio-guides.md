@@ -1,7 +1,7 @@
 ---
 roadmap_id: ACS-17B
 plan_id: PLAN-002
-status: drafting
+status: execution_done
 feature_name: acs-studio-guides
 author: [Codex]
 created_at: 2026-12-26
@@ -10,10 +10,10 @@ plan_revision: 1
 lead_repo: auto-acs-studio
 depends_on: ["auto-acs-studio/PLAN-001"]
 supersedes_spec_components: []
-new_spec_components: []
-touched_goals: []
+new_spec_components: ["docs/specs/acs-studio/guides.md"]
+touched_goals: ["ACS-17B"]
 affects: [auto-acs-studio/guides]
-current_step: 0
+current_step: 3
 total_steps: 3
 ---
 
@@ -80,9 +80,9 @@ work 逐项提交验证结果，review 独立复核，merge 按冻结提交确�
 
 ## 8. 执行步骤
 
-- [ ] T-01 · owner_stage: work · 依赖 §4 · 在产品仓新增 `resources/guides/` 的条目清单与 `tests/studio_guides.py` 矩阵检查，和提供方核对公开接口及目标身份。V-01 / AC-01
-- [ ] T-02 · owner_stage: work · 依赖 T-01 · 制作 `tests/examples/` 的可复验工程和拒绝夹具，记录实际命令、宿主、版本和结果。验证失效时撤回可运行标识。V-02 / AC-02
-- [ ] T-03 · owner_stage: work · 依赖 T-02 · 新增 `src/front/pages/guides.at`，从 `src/front/pages/detail.at` 接入目标选择、五栏、复制与限制说明，核验随包离线资源。V-03 / AC-03
+- [x] T-01 · owner_stage: work · 依赖 §4 · 在产品仓新增 `resources/guides/` 的条目清单与 `tests/studio_guides.py` 矩阵检查，和提供方核对公开接口及目标身份。V-01 / AC-01
+- [x] T-02 · owner_stage: work · 依赖 T-01 · 制作 `tests/examples/` 的可复验工程和拒绝夹具，记录实际命令、宿主、版本和结果。验证失效时撤回可运行标识。V-02 / AC-02
+- [x] T-03 · owner_stage: work · 依赖 T-02 · 新增 `src/front/pages/guides.at`，从 `src/front/pages/detail.at` 接入目标选择、五栏、复制与限制说明，核验随包离线资源。V-03 / AC-03
 
 独立复审者按 §6 重放正反例并核对原始证据。合入负责人锁定输入、核查受影响消费者和回退路径，再回填 §9。跨仓变更分别保留各仓提交与互链。
 
@@ -90,6 +90,7 @@ work 逐项提交验证结果，review 独立复核，merge 按冻结提交确�
 
 - 2026-12-25 · [原始范围与验收基线](https://github.com/auto-stack/auto-os/blob/6954e4909f99ecd58504c6b84e98fceae88d5820/docs/plans/acs-studio/ACS-17B-guides.md)，2026-12-26 按 §4 交接稿转入本仓，保留三项任务与正反例。
 - 2026-12-26 · `stage: new` · `plan_id: PLAN-002` · `roadmap_id: ACS-17B` · `plan_revision: 1` · `outcome: pass` · `next: 待 auto-acs-studio/PLAN-001 交付并获实施授权后进入 work T-01`。仅完成正式立项，未执行、未复审、未发行。
+- 2026-12-26 · `stage: work` · `plan_id: PLAN-002` · `roadmap_id: ACS-17B` · `plan_revision: 1` · `outcome: execution_done` · 完成 T-01～T-03 与 SD-01（`docs/specs/acs-studio/guides.md`）。交付 `resources/guides/guides-catalog.json`（11 项能力 × 5 种接入方式，核对 downloads / quick-lookup / settings / install 及已交付 APE `editor.syntax/v1`）、`scripts/verify_guides.py`、`tests/examples/{downloads_service_readonly.py,downloads_brick_sample/,reject_cases.json}`、`src/front/pages/guides.at` 及 `src/back/api.at` 离线安全读取与隔离复制。实测：`python3 tests/studio_guides.py --case all` 6/6 PASS（`10.06s`，单用例 `0.002s`～`3.01s <= 10.000s`，0 超时）；`studio_window.py --case boot` 1/1 PASS；`audit_autoui.py` 0 死样式。`next: review`。
 
 ## 10. 待澄清事项
 

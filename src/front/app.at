@@ -4,6 +4,7 @@ use themes.themes: Auto
 use store: StudioStore
 use pages.gallery: GalleryPage
 use pages.detail: DetailPage
+use pages.guides: GuidesPage
 use navigation: NavStatusBar
 use stylekit.styles: caption_text
 
@@ -27,6 +28,9 @@ widget App {
         HandleReload,
         HandleLoadVersion(str),
         HandleTab(str),
+        HandleHost(str),
+        HandleGuideMode(str),
+        HandleCopyGuide,
         HandleOpenApp(str),
         HandleNavPacket(str),
         HandleOverlayPacket(str),
@@ -91,6 +95,34 @@ widget App {
                             on_tab: .HandleTab,
                             on_open_app: .HandleOpenApp
                         }
+                        if .store.detail_tab == "guides" {
+                            col (style: "px-4 pb-4") {
+                                GuidesPage {
+                                    selected_key: .store.selected_key,
+                                    catalog_version: .store.catalog_version,
+                                    selected_platform: .store.selected_platform,
+                                    selected_host: .store.selected_host,
+                                    guide_status: .store.guide_status,
+                                    guide_error: .store.guide_error,
+                                    active_mode: .store.active_guide_mode,
+                                    mode_verdict: .store.guide_verdict,
+                                    mode_runnable: .store.guide_runnable,
+                                    mode_contract: .store.guide_contract,
+                                    mode_source_ref: .store.guide_source_ref,
+                                    mode_reason: .store.guide_reason,
+                                    mode_alternative: .store.guide_alternative,
+                                    mode_limitations: .store.guide_limitations,
+                                    mode_errors: .store.guide_errors,
+                                    mode_snippet: .store.guide_snippet,
+                                    mode_checklist: .store.guide_checklist,
+                                    copy_count: .store.copy_count,
+                                    copy_notice: .store.copy_notice,
+                                    on_host: .HandleHost,
+                                    on_mode: .HandleGuideMode,
+                                    on_copy: .HandleCopyGuide
+                                }
+                            }
+                        }
                     } else {
                         GalleryPage {
                             catalog_version: .store.catalog_version,
@@ -138,7 +170,7 @@ widget App {
                             on_reload: .HandleReload
                         }
                     }
-                    col (style: "flex-1 min-h-0") {
+                    col (style: "flex-1 min-h-0 overflow-auto") {
                         DetailPage {
                             narrow_mode: .store.narrow_mode,
                             selected_key: .store.selected_key,
@@ -161,6 +193,34 @@ widget App {
                             on_tab: .HandleTab,
                             on_open_app: .HandleOpenApp
                         }
+                        if .store.selected_key != "" && .store.detail_tab == "guides" {
+                            col (style: "px-4 pb-4") {
+                                GuidesPage {
+                                    selected_key: .store.selected_key,
+                                    catalog_version: .store.catalog_version,
+                                    selected_platform: .store.selected_platform,
+                                    selected_host: .store.selected_host,
+                                    guide_status: .store.guide_status,
+                                    guide_error: .store.guide_error,
+                                    active_mode: .store.active_guide_mode,
+                                    mode_verdict: .store.guide_verdict,
+                                    mode_runnable: .store.guide_runnable,
+                                    mode_contract: .store.guide_contract,
+                                    mode_source_ref: .store.guide_source_ref,
+                                    mode_reason: .store.guide_reason,
+                                    mode_alternative: .store.guide_alternative,
+                                    mode_limitations: .store.guide_limitations,
+                                    mode_errors: .store.guide_errors,
+                                    mode_snippet: .store.guide_snippet,
+                                    mode_checklist: .store.guide_checklist,
+                                    copy_count: .store.copy_count,
+                                    copy_notice: .store.copy_notice,
+                                    on_host: .HandleHost,
+                                    on_mode: .HandleGuideMode,
+                                    on_copy: .HandleCopyGuide
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -168,22 +228,42 @@ widget App {
     }
 
     on {
-        .Init -> { StudioStore.LoadCatalog("0.6.0-rc1") }
+        .Init -> {
+            StudioStore.LoadCatalog("0.6.0-rc1")
+            StudioStore.LoadGuides("0.6.0-rc1")
+        }
         .ToggleDark -> { .dark_mode = !.dark_mode }
         .ToggleLayout -> { StudioStore.ToggleNarrow() }
         .KeyNext -> { StudioStore.FocusNext() }
         .KeyPrev -> { StudioStore.FocusPrev() }
         .KeyEnter -> { StudioStore.OpenFocused() }
         .KeyBack -> { StudioStore.BackToGallery() }
-        .HandlePick(k) -> { StudioStore.SelectCapability(k) }
+        .HandlePick(k) -> {
+            StudioStore.SelectCapability(k)
+            StudioStore.SetGuideMode(.store.active_guide_mode)
+        }
         .HandleSearch(q) -> { StudioStore.SetSearch(q) }
-        .HandlePlatform(p) -> { StudioStore.SetPlatform(p) }
+        .HandlePlatform(p) -> {
+            StudioStore.SetPlatform(p)
+            StudioStore.SetGuideMode(.store.active_guide_mode)
+        }
         .HandleCategory(c) -> { StudioStore.SetCategory(c) }
         .HandleReload -> { StudioStore.LoadCatalog(.store.expected_version) }
         .HandleLoadVersion(ver) -> { StudioStore.LoadCatalog(ver) }
-        .HandleTab(t) -> { StudioStore.SetDetailTab(t) }
+        .HandleTab(t) -> {
+            StudioStore.SetDetailTab(t)
+            if t == "guides" {
+                StudioStore.SetGuideMode(.store.active_guide_mode)
+            }
+        }
+        .HandleHost(h) -> { StudioStore.SetHost(h) }
+        .HandleGuideMode(m) -> { StudioStore.SetGuideMode(m) }
+        .HandleCopyGuide -> { StudioStore.CopyGuideSnippet() }
         .HandleOpenApp(a) -> { StudioStore.UserOpenEntry(a) }
-        .HandleNavPacket(pkt) -> { StudioStore.ApplyNavPacket(pkt) }
+        .HandleNavPacket(pkt) -> {
+            StudioStore.ApplyNavPacket(pkt)
+            StudioStore.SetGuideMode(.store.active_guide_mode)
+        }
         .HandleOverlayPacket(pkt) -> { StudioStore.ApplyOverlayPacket(pkt) }
         .HandleDraft(txt) -> { StudioStore.SetDraft(txt) }
         .HandleDismissNotice -> { StudioStore.DismissNotice() }

@@ -288,3 +288,154 @@ fn impl_load_catalog(expected_version str) CatalogLoadResult {
 pub fn acs_load_catalog(expected_version str) CatalogLoadResult {
     return impl_load_catalog(expected_version)
 }
+
+pub type GuidesLoadResult = {
+    ok: bool
+    status: str
+    error_code: str
+    error_message: str
+    version: str
+    raw_json: str
+}
+
+fn impl_contains_unsafe_guide_content(raw str) bool {
+    if raw.contains("/home/") || raw.contains("/Users/") || raw.contains("C:\\") || raw.contains("D:/") || raw.contains("file://") {
+        return true
+    }
+    if raw.contains("Bearer ") || raw.contains("ghp_") || raw.contains("AKIA") || raw.contains("sk-") {
+        return true
+    }
+    return false
+}
+
+fn impl_load_guides(expected_version str) GuidesLoadResult {
+    if !impl_is_safe_version(expected_version) {
+        return GuidesLoadResult {
+            ok: false,
+            status: "invalid_path",
+            error_code: "GUIDES_PATH_INVALID",
+            error_message: "Rejected invalid version for guides.",
+            version: "",
+            raw_json: ""
+        }
+    }
+    let custom str = Env.get("ACS_STUDIO_GUIDES_PATH")
+    let root str = Env.get("ACS_STUDIO_RESOURCE_ROOT")
+    if impl_has_traversal(custom) || impl_has_traversal(root) {
+        return GuidesLoadResult {
+            ok: false,
+            status: "invalid_path",
+            error_code: "GUIDES_PATH_INVALID",
+            error_message: "Rejected guides path containing traversal or control chars.",
+            version: "",
+            raw_json: ""
+        }
+    }
+    var path str = "resources/guides/guides-catalog.json"
+    if custom != "" {
+        path = custom
+    } else if root != "" {
+        path = fs.join(root, "guides/guides-catalog.json")
+    }
+    if !File.exists(path) {
+        return GuidesLoadResult {
+            ok: false,
+            status: "missing",
+            error_code: "GUIDES_MISSING",
+            error_message: "Bundled offline guides catalog not found.",
+            version: "",
+            raw_json: ""
+        }
+    }
+    if !path.ends_with(".json") {
+        return GuidesLoadResult {
+            ok: false,
+            status: "invalid_path",
+            error_code: "GUIDES_PATH_INVALID",
+            error_message: "Guides catalog path must end with .json.",
+            version: "",
+            raw_json: ""
+        }
+    }
+    var raw str = ""
+    var read_ok bool = true
+    try {
+        raw = File.read_text(path)
+    } catch {
+        read_ok = false
+    }
+    if !read_ok || raw == "" {
+        return GuidesLoadResult {
+            ok: false,
+            status: "corrupted",
+            error_code: "GUIDES_EMPTY",
+            error_message: "Guides catalog could not be read or is empty.",
+            version: "",
+            raw_json: ""
+        }
+    }
+    if impl_contains_unsafe_guide_content(raw) {
+        return GuidesLoadResult {
+            ok: false,
+            status: "rejected",
+            error_code: "GUIDES_PRIVACY_REJECTED",
+            error_message: "Guides catalog rejected due to local host path or credential token.",
+            version: "",
+            raw_json: ""
+        }
+    }
+    if json.type_of(raw) != "object" {
+        return GuidesLoadResult {
+            ok: false,
+            status: "corrupted",
+            error_code: "GUIDES_CORRUPTED",
+            error_message: "Guides catalog JSON is malformed.",
+            version: "",
+            raw_json: ""
+        }
+    }
+    let schema_raw str = json.get(raw, "schema")
+    let ver_raw str = json.get(raw, "catalog_version")
+    let guides_raw str = json.get(raw, "guides")
+    if json.type_of(schema_raw) != "string" || impl_unquote(schema_raw) != "acs.guides/1" || json.type_of(ver_raw) != "string" || json.type_of(guides_raw) != "array" {
+        return GuidesLoadResult {
+            ok: false,
+            status: "corrupted",
+            error_code: "GUIDES_SCHEMA_INVALID",
+            error_message: "Unsupported or invalid acs.guides/1 schema.",
+            version: "",
+            raw_json: ""
+        }
+    }
+    let g_len int = json.len(guides_raw)
+    var gi int = 0
+    while gi < g_len {
+        let g_item str = json.get_at(guides_raw, gi)
+        let g_modes str = json.get(g_item, "modes")
+        if json.type_of(g_item) != "object" || json.type_of(json.get(g_item, "capability_key")) != "string" || json.type_of(g_modes) != "object" || json.type_of(json.get(g_modes, "service")) != "object" || json.type_of(json.get(g_modes, "static_link")) != "object" || json.type_of(json.get(g_modes, "dynamic_link")) != "object" || json.type_of(json.get(g_modes, "ape")) != "object" || json.type_of(json.get(g_modes, "ui_brick")) != "object" {
+            return GuidesLoadResult {
+                ok: false,
+                status: "corrupted",
+                error_code: "GUIDES_SCHEMA_INVALID",
+                error_message: "Guide entry missing required capability_key or 5 access modes.",
+                version: "",
+                raw_json: ""
+            }
+        }
+        gi = gi + 1
+    }
+    let actual_ver str = impl_unquote(ver_raw)
+    return GuidesLoadResult {
+        ok: true,
+        status: "ok",
+        error_code: "",
+        error_message: "",
+        version: actual_ver,
+        raw_json: raw
+    }
+}
+
+#[api(method = "POST", path = "/api/acs/load-guides")]
+pub fn acs_load_guides(expected_version str) GuidesLoadResult {
+    return impl_load_guides(expected_version)
+}

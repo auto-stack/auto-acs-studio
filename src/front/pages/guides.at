@@ -1,0 +1,75 @@
+// src/front/pages/guides.at — 5-Way Integration Guides & Offline Copy View (PLAN-002 T-03).
+
+use stylekit.styles: caption_text
+
+style guide_card = "bg-card text-card-foreground rounded-xl shadow-sm border border-border p-3 flex flex-col gap-2"
+style guide_header = "w-full flex flex-row items-center justify-between gap-2"
+style mode_btn_active = "px-2.5 py-1 rounded-md text-xs font-medium bg-primary text-primary-foreground cursor-pointer"
+style mode_btn_idle = "px-2.5 py-1 rounded-md text-xs font-medium bg-muted text-muted-foreground hover:bg-accent cursor-pointer"
+style host_chip_active = "px-2 py-0.5 rounded-full text-xs font-medium bg-primary text-primary-foreground cursor-pointer"
+style host_chip_idle = "px-2 py-0.5 rounded-full text-xs font-medium bg-secondary text-secondary-foreground cursor-pointer"
+style verdict_verified = "px-2 py-0.5 rounded-full text-xs font-medium bg-primary/15 text-primary"
+style verdict_other = "px-2 py-0.5 rounded-full text-xs font-medium bg-secondary text-secondary-foreground"
+style code_box = "p-2.5 rounded-lg bg-muted/60 border border-border text-xs text-foreground"
+style copy_btn = "px-3 py-1.5 rounded-md text-xs font-medium bg-primary text-primary-foreground cursor-pointer"
+
+widget GuidesPage (selected_key: str, catalog_version: str, selected_platform: str, selected_host: str, guide_status: str, guide_error: str, active_mode: str, mode_verdict: str, mode_runnable: bool, mode_contract: str, mode_source_ref: str, mode_reason: str, mode_alternative: str, mode_limitations: str, mode_errors: str, mode_snippet: str, mode_checklist: str, copy_count: int, copy_notice: str, on_host: msg, on_mode: msg, on_copy: msg) {
+    msg { Host(str), Mode(str), Copy }
+
+    view {
+        col (style: "flex flex-col gap-3") {
+            row (style: guide_header) {
+                col (style: "flex flex-col gap-0.5") {
+                    text "5-Way Integration Guides (Offline)" (style: "text-sm font-semibold text-foreground") {}
+                    text (text: "Target: " + .selected_platform + " · Host: " + .selected_host + " · Version: " + .catalog_version, style: caption_text) {}
+                }
+                row (style: "flex flex-row items-center gap-1.5") {
+                    button "ace-desktop" (onclick: .Host("ace-desktop"), style: if .selected_host == "ace-desktop" { host_chip_active } else { host_chip_idle }) {}
+                    button "autoedit" (onclick: .Host("autoedit"), style: if .selected_host == "autoedit" { host_chip_active } else { host_chip_idle }) {}
+                    button "automan" (onclick: .Host("automan"), style: if .selected_host == "automan" { host_chip_active } else { host_chip_idle }) {}
+                }
+            }
+
+            if .guide_status != "ok" {
+                col (style: guide_card) {
+                    text (text: "Guides unavailable: " + .guide_error, style: "text-xs font-semibold text-destructive") {}
+                    text "Tampered, unverified, or unsafe guide resources are rejected." (style: caption_text) {}
+                }
+            }
+
+            if .guide_status == "ok" {
+                row (style: "flex flex-row flex-wrap gap-1.5") {
+                    button "Service" (onclick: .Mode("service"), style: if .active_mode == "service" { mode_btn_active } else { mode_btn_idle }) {}
+                    button "Static Link" (onclick: .Mode("static_link"), style: if .active_mode == "static_link" { mode_btn_active } else { mode_btn_idle }) {}
+                    button "Dynamic Link" (onclick: .Mode("dynamic_link"), style: if .active_mode == "dynamic_link" { mode_btn_active } else { mode_btn_idle }) {}
+                    button "APE Plugin" (onclick: .Mode("ape"), style: if .active_mode == "ape" { mode_btn_active } else { mode_btn_idle }) {}
+                    button "UI Brick" (onclick: .Mode("ui_brick"), style: if .active_mode == "ui_brick" { mode_btn_active } else { mode_btn_idle }) {}
+                }
+
+                col (style: guide_card) {
+                    row (style: guide_header) {
+                        text (text: "Mode: " + .active_mode + " · Contract: " + .mode_contract, style: "text-xs font-semibold text-foreground") {}
+                        if .mode_runnable {
+                            text "Runnable · Verified" (style: verdict_verified) {}
+                        } else {
+                            text (text: .mode_verdict, style: verdict_other) {}
+                        }
+                    }
+                    text (text: "Source: " + .mode_source_ref, style: caption_text) {}
+                    text (text: .mode_reason, style: "text-xs text-foreground") {}
+                    text (text: "Alternative: " + .mode_alternative, style: caption_text) {}
+                    text (text: "Limitations: " + .mode_limitations, style: caption_text) {}
+                    text (text: "Error Handling: " + .mode_errors, style: caption_text) {}
+                    col (style: code_box) {
+                        text (text: .mode_snippet, style: "text-xs text-foreground") {}
+                    }
+                    text (text: "Checklist: " + .mode_checklist, style: caption_text) {}
+                    row (style: guide_header) {
+                        text (text: .copy_notice, style: caption_text) {}
+                        button "Copy Snippet" (onclick: .Copy, style: copy_btn) {}
+                    }
+                }
+            }
+        }
+    }
+}

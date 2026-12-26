@@ -1,0 +1,72 @@
+{
+  "schema": "acs.guides.reject-fixtures/1",
+  "cases": [
+    {
+      "id": "incompatible-abi-settings-cdylib",
+      "capability_key": "settings",
+      "mode": "dynamic_link",
+      "target_platform": "linux/arm64",
+      "target_host": "ace-desktop",
+      "catalog_version": "0.6.0-rc1",
+      "host_abi": "plan-061/v0-legacy",
+      "expected_runnable": false,
+      "expected_reason_prefix": "base_verdict=host_only"
+    },
+    {
+      "id": "denied-permission-ape-status",
+      "capability_key": "downloads",
+      "mode": "ape",
+      "target_platform": "linux/arm64",
+      "target_host": "autoedit",
+      "catalog_version": "0.6.0-rc1",
+      "granted_permissions": [],
+      "host_extension_points": ["ui.status/v1"],
+      "expected_runnable": false,
+      "expected_reason_prefix": "base_verdict=design_sample"
+    },
+    {
+      "id": "denied-permission-verified-ape-syntax",
+      "capability_key": "syslog",
+      "mode": "ape",
+      "target_platform": "linux/arm64",
+      "target_host": "autoedit",
+      "catalog_version": "0.6.0-rc1",
+      "granted_permissions": [],
+      "host_extension_points": ["editor.syntax/v1"],
+      "expected_runnable": false,
+      "expected_reason_prefix": "permission_denied"
+    },
+    {
+      "id": "missing-extension-point-ape",
+      "capability_key": "syslog",
+      "mode": "ape",
+      "target_platform": "linux/arm64",
+      "target_host": "autoedit",
+      "catalog_version": "0.6.0-rc1",
+      "granted_permissions": ["editor.read"],
+      "host_extension_points": ["unrelated.point/v1"],
+      "expected_runnable": false,
+      "expected_reason_prefix": "extension_point_missing"
+    },
+    {
+      "id": "stale-version-downloads-service",
+      "capability_key": "downloads",
+      "mode": "service",
+      "target_platform": "linux/arm64",
+      "target_host": "ace-desktop",
+      "catalog_version": "0.5.0",
+      "expected_runnable": false,
+      "expected_reason_prefix": "version_mismatch"
+    },
+    {
+      "id": "wrong-arch-quick-lookup-service",
+      "capability_key": "quick-lookup",
+      "mode": "service",
+      "target_platform": "linux/arm64",
+      "target_host": "ace-desktop",
+      "catalog_version": "0.6.0-rc1",
+      "expected_runnable": false,
+      "expected_reason_prefix": "target_mismatch"
+    }
+  ]
+}
