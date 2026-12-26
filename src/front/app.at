@@ -1,0 +1,182 @@
+// src/front/app.at — ACS Studio root AutoUI application (PLAN-001 / ACS-17A).
+
+use themes.themes: Auto
+use store: StudioStore
+use pages.gallery: GalleryPage
+use pages.detail: DetailPage
+use stylekit.styles: caption_text
+
+style topbar_row = "w-full flex flex-row items-center justify-between px-4 py-2.5 border-b border-border bg-card shrink-0"
+style row_center = "flex flex-row items-center gap-2"
+style top_action_btn = "px-2.5 py-1 rounded text-xs border border-border bg-background text-foreground cursor-pointer"
+
+widget App {
+    msg Msg {
+        Init,
+        ToggleDark,
+        ToggleLayout,
+        KeyNext,
+        KeyPrev,
+        KeyEnter,
+        KeyBack,
+        HandlePick(str),
+        HandleSearch(str),
+        HandlePlatform(str),
+        HandleCategory(str),
+        HandleReload,
+        HandleLoadVersion(str),
+        HandleTab(str),
+        HandleOpenApp(str),
+        HandleNavPacket(str),
+        HandleOverlayPacket(str),
+        HandleDraft(str)
+    }
+
+    model {
+        var dark_mode bool = true
+        var theme_name str = "Auto"
+    }
+
+    design {
+        theme: .theme_name
+        mode: if .dark_mode { "dark" } else { "light" }
+    }
+
+    view {
+        col (style: "flex flex-col h-full w-full bg-background text-foreground") {
+            row (style: topbar_row) {
+                row (style: row_center) {
+                    text "ACS Studio" (style: "text-base font-bold text-foreground") {}
+                    text "系统能力中心" (style: caption_text) {}
+                }
+                row (style: row_center) {
+                    if .store.draft_dirty {
+                        text "Draft preserved" (style: "text-xs font-medium text-warning px-2 py-0.5 rounded bg-warning/10") {}
+                    }
+                    button "Layout" (onclick: .ToggleLayout, style: top_action_btn) {}
+                    button "Theme" (onclick: .ToggleDark, style: top_action_btn) {}
+                }
+            }
+
+            if .store.narrow_mode {
+                col (style: "flex-1 min-h-0 flex flex-col") {
+                    if .store.active_view == "detail" && .store.selected_key != "" {
+                        DetailPage {
+                            narrow_mode: .store.narrow_mode,
+                            selected_key: .store.selected_key,
+                            selected_platform: .store.selected_platform,
+                            detail_tab: .store.detail_tab,
+                            host_mode: .store.host_mode,
+                            sel_title: .store.sel_title,
+                            sel_summary: .store.sel_summary,
+                            sel_provider: .store.sel_provider,
+                            sel_app_id: .store.sel_app_id,
+                            sel_delivery: .store.sel_delivery,
+                            sel_platform_support: .store.sel_platform_support,
+                            sel_access_modes: .store.sel_access_modes,
+                            sel_limitations: .store.sel_limitations,
+                            sel_legacy_names: .store.sel_legacy_names,
+                            sel_local_installed: .store.sel_local_installed,
+                            sel_local_permitted: .store.sel_local_permitted,
+                            sel_local_health: .store.sel_local_health,
+                            on_back: .KeyBack,
+                            on_tab: .HandleTab,
+                            on_open_app: .HandleOpenApp
+                        }
+                    } else {
+                        GalleryPage {
+                            catalog_version: .store.catalog_version,
+                            selected_platform: .store.selected_platform,
+                            catalog_source: .store.catalog_source,
+                            catalog_status: .store.catalog_status,
+                            catalog_error_code: .store.catalog_error_code,
+                            catalog_error_msg: .store.catalog_error_msg,
+                            search_query: .store.search_query,
+                            selected_category: .store.selected_category,
+                            selected_key: .store.selected_key,
+                            focus_index: .store.focus_index,
+                            visible_count: .store.visible_count,
+                            unknown_key_banner: .store.unknown_key_banner,
+                            visible_rows: .store.visible_rows,
+                            on_pick: .HandlePick,
+                            on_search: .HandleSearch,
+                            on_platform: .HandlePlatform,
+                            on_category: .HandleCategory,
+                            on_reload: .HandleReload
+                        }
+                    }
+                }
+            } else {
+                row (style: "flex-1 min-h-0 flex flex-row") {
+                    col (style: "w-[420px] shrink-0 border-r border-border min-h-0") {
+                        GalleryPage {
+                            catalog_version: .store.catalog_version,
+                            selected_platform: .store.selected_platform,
+                            catalog_source: .store.catalog_source,
+                            catalog_status: .store.catalog_status,
+                            catalog_error_code: .store.catalog_error_code,
+                            catalog_error_msg: .store.catalog_error_msg,
+                            search_query: .store.search_query,
+                            selected_category: .store.selected_category,
+                            selected_key: .store.selected_key,
+                            focus_index: .store.focus_index,
+                            visible_count: .store.visible_count,
+                            unknown_key_banner: .store.unknown_key_banner,
+                            visible_rows: .store.visible_rows,
+                            on_pick: .HandlePick,
+                            on_search: .HandleSearch,
+                            on_platform: .HandlePlatform,
+                            on_category: .HandleCategory,
+                            on_reload: .HandleReload
+                        }
+                    }
+                    col (style: "flex-1 min-h-0") {
+                        DetailPage {
+                            narrow_mode: .store.narrow_mode,
+                            selected_key: .store.selected_key,
+                            selected_platform: .store.selected_platform,
+                            detail_tab: .store.detail_tab,
+                            host_mode: .store.host_mode,
+                            sel_title: .store.sel_title,
+                            sel_summary: .store.sel_summary,
+                            sel_provider: .store.sel_provider,
+                            sel_app_id: .store.sel_app_id,
+                            sel_delivery: .store.sel_delivery,
+                            sel_platform_support: .store.sel_platform_support,
+                            sel_access_modes: .store.sel_access_modes,
+                            sel_limitations: .store.sel_limitations,
+                            sel_legacy_names: .store.sel_legacy_names,
+                            sel_local_installed: .store.sel_local_installed,
+                            sel_local_permitted: .store.sel_local_permitted,
+                            sel_local_health: .store.sel_local_health,
+                            on_back: .KeyBack,
+                            on_tab: .HandleTab,
+                            on_open_app: .HandleOpenApp
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    on {
+        .Init -> { StudioStore.LoadCatalog("0.6.0-rc1") }
+        .ToggleDark -> { .dark_mode = !.dark_mode }
+        .ToggleLayout -> { StudioStore.ToggleNarrow() }
+        .KeyNext -> { StudioStore.FocusNext() }
+        .KeyPrev -> { StudioStore.FocusPrev() }
+        .KeyEnter -> { StudioStore.OpenFocused() }
+        .KeyBack -> { StudioStore.BackToGallery() }
+        .HandlePick(k) -> { StudioStore.SelectCapability(k) }
+        .HandleSearch(q) -> { StudioStore.SetSearch(q) }
+        .HandlePlatform(p) -> { StudioStore.SetPlatform(p) }
+        .HandleCategory(c) -> { StudioStore.SetCategory(c) }
+        .HandleReload -> { StudioStore.LoadCatalog(.store.expected_version) }
+        .HandleLoadVersion(ver) -> { StudioStore.LoadCatalog(ver) }
+        .HandleTab(t) -> { StudioStore.SetDetailTab(t) }
+        .HandleOpenApp(a) -> { StudioStore.UserOpenEntry(a) }
+        .HandleNavPacket(pkt) -> { StudioStore.ApplyNavPacket(pkt) }
+        .HandleOverlayPacket(pkt) -> { StudioStore.ApplyOverlayPacket(pkt) }
+        .HandleDraft(txt) -> { StudioStore.SetDraft(txt) }
+    }
+}

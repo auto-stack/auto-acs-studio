@@ -1,0 +1,93 @@
+// src/front/pages/gallery.at — Offline capability gallery list view (PLAN-001 T-02).
+
+use stylekit.styles: card_base, caption_text, input_field
+
+style row_between = "w-full flex flex-row items-center justify-between gap-2"
+style row_between_wrap = "w-full flex flex-row flex-wrap items-center justify-between gap-2"
+style row_center = "flex flex-row items-center gap-1.5"
+style warn_card = "bg-warning/10 text-card-foreground rounded-xl shadow-sm border border-warning/50 p-3 gap-1"
+style err_card = "bg-destructive/10 text-card-foreground rounded-xl shadow-sm border border-destructive/50 p-4 gap-2"
+style empty_card = "bg-card text-card-foreground rounded-xl shadow-sm border border-border p-4 gap-1"
+style badge_chip = "px-2 py-0.5 rounded-full text-xs font-medium bg-secondary text-secondary-foreground"
+style cap_item_selected = "flex flex-col gap-1 p-3 rounded-lg border border-primary bg-primary/10 text-left cursor-pointer transition-colors"
+style cap_item_focused = "flex flex-col gap-1 p-3 rounded-lg border border-border bg-accent/60 text-left cursor-pointer transition-colors"
+style cap_item_idle = "flex flex-col gap-1 p-3 rounded-lg border border-border bg-card hover:bg-accent/40 text-left cursor-pointer transition-colors"
+style filter_chip_active = "px-2.5 py-1 rounded-full text-xs font-medium bg-primary text-primary-foreground cursor-pointer"
+style filter_chip_idle = "px-2.5 py-1 rounded-full text-xs font-medium bg-muted text-muted-foreground hover:bg-accent cursor-pointer"
+
+widget GalleryPage (catalog_version: str, selected_platform: str, catalog_source: str, catalog_status: str, catalog_error_code: str, catalog_error_msg: str, search_query: str, selected_category: str, selected_key: str, focus_index: int, visible_count: int, unknown_key_banner: str, visible_rows: List, on_pick: msg, on_search: msg, on_platform: msg, on_category: msg, on_reload: msg) {
+    msg { Pick(str), Search(str), Platform(str), Category(str), Reload }
+
+    view {
+        col (style: "flex flex-col gap-3 p-4 h-full overflow-auto bg-background") {
+            row (style: row_between_wrap) {
+                col (style: "flex flex-col gap-0.5") {
+                    text "ACS Studio · Capability Gallery" (style: "text-base font-semibold text-foreground") {}
+                    text (text: "Version: " + .catalog_version + " · Platform: " + .selected_platform + " · Source: " + .catalog_source, style: caption_text) {}
+                }
+                row (style: row_center) {
+                    button "linux/arm64" (onclick: .Platform("linux/arm64"), style: if .selected_platform == "linux/arm64" { filter_chip_active } else { filter_chip_idle }) {}
+                    button "windows/amd64" (onclick: .Platform("windows/amd64"), style: if .selected_platform == "windows/amd64" { filter_chip_active } else { filter_chip_idle }) {}
+                }
+            }
+
+            input {
+                value: .search_query,
+                oninput: .Search,
+                placeholder: "Search action, product, legacy key (e.g. 复制粘贴, todo, downloads.fpack/1)",
+                style: input_field
+            }
+
+            row (style: "flex flex-row flex-wrap gap-1.5") {
+                button "All" (onclick: .Category("all"), style: if .selected_category == "all" { filter_chip_active } else { filter_chip_idle }) {}
+                button "Transfer" (onclick: .Category("transfer"), style: if .selected_category == "transfer" { filter_chip_active } else { filter_chip_idle }) {}
+                button "Productivity" (onclick: .Category("productivity"), style: if .selected_category == "productivity" { filter_chip_active } else { filter_chip_idle }) {}
+                button "Capture" (onclick: .Category("capture"), style: if .selected_category == "capture" { filter_chip_active } else { filter_chip_idle }) {}
+                button "System" (onclick: .Category("system"), style: if .selected_category == "system" { filter_chip_active } else { filter_chip_idle }) {}
+                button "Diagnostics" (onclick: .Category("diagnostics"), style: if .selected_category == "diagnostics" { filter_chip_active } else { filter_chip_idle }) {}
+            }
+
+            if .unknown_key_banner != "" {
+                col (style: warn_card) {
+                    text (text: .unknown_key_banner, style: "text-xs font-medium text-warning") {}
+                    text "Returned to searchable directory; unsaved drafts preserved." (style: caption_text) {}
+                }
+            }
+
+            if .catalog_status != "ok" {
+                col (style: err_card) {
+                    text (text: "Catalog unavailable (" + .catalog_status + "): " + .catalog_error_code, style: "text-sm font-semibold text-destructive") {}
+                    text (text: .catalog_error_msg, style: "text-xs text-foreground") {}
+                    text "Bundled snapshot required; prototype fallback is disabled." (style: caption_text) {}
+                    button "Retry Load" (onclick: .Reload, style: "self-start px-3 py-1.5 rounded-md text-xs font-medium bg-primary text-primary-foreground") {}
+                }
+            }
+
+            if .catalog_status == "ok" && .visible_count == 0 {
+                col (style: empty_card) {
+                    text "No capabilities match the current filter." (style: "text-sm text-foreground") {}
+                    text "Try searching by action (复制粘贴, 截图) or legacy key (todo)." (style: caption_text) {}
+                }
+            }
+
+            if .catalog_status == "ok" {
+                col (style: "flex flex-col gap-2") {
+                    for idx, item in .visible_rows {
+                        button (onclick: .Pick(item.capability_key), key: item.capability_key, style: if .selected_key == item.capability_key { cap_item_selected } else if .focus_index == idx { cap_item_focused } else { cap_item_idle }) {
+                            row (style: row_between) {
+                                text (text: item.display_zh + " · " + item.display_en, style: "text-sm font-semibold text-foreground") {}
+                                text (text: item.platform_support, style: badge_chip) {}
+                            }
+                            text (text: item.summary_zh, style: "text-xs text-muted-foreground") {}
+                            row (style: "flex flex-row flex-wrap gap-2 mt-1") {
+                                text (text: "key: " + item.capability_key, style: caption_text) {}
+                                text (text: "provider: " + item.provider, style: caption_text) {}
+                                text (text: "delivery: " + item.delivery_model, style: caption_text) {}
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

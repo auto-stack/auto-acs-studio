@@ -1,0 +1,51 @@
+// src/front/navigation.at — Shared navigation intent & read-only host status contract (PLAN-001 T-03).
+//
+// Exchanged in parallel with auto-os/PLAN-115 (ACS-16B):
+// - Navigation intents ONLY select a capability entry and view tab; they NEVER
+//   execute business actions, wake daemons, or discard unsaved composer drafts.
+// - Duplicate req_seq values are ignored (idempotent single focus).
+// - Unknown keys fall back to the searchable gallery with a recoverable banner
+//   while preserving unsaved drafts.
+// - Read-only host status keeps platform_support, provider_installed,
+//   principal_permitted, and instance_health strictly separate; when standalone
+//   or viewing a non-local target platform, local status is hidden / unknown.
+
+pub fn normalize_view_tab(raw str) str {
+    if raw == "detail" || raw == "guides" || raw == "bricks" || raw == "composer" {
+        return raw
+    }
+    return "detail"
+}
+
+pub fn is_valid_capability_key_format(key str) bool {
+    if key == "" {
+        return false
+    }
+    if key.len() > 64 {
+        return false
+    }
+    if key.contains(" ") || key.contains("\t") || key.contains("\n") || key.contains("..") || key.contains("/") {
+        return false
+    }
+    return true
+}
+
+pub fn should_ignore_duplicate_seq(req_seq int, last_seq int) bool {
+    if req_seq <= 0 {
+        return false
+    }
+    return req_seq <= last_seq
+}
+
+pub fn resolve_local_status_label(host_mode str, viewing_local_target bool, freshness str, value str) str {
+    if host_mode != "managed" || !viewing_local_target {
+        return "unknown"
+    }
+    if freshness == "stale" {
+        return "待检查"
+    }
+    if value == "" {
+        return "unknown"
+    }
+    return value
+}

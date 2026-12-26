@@ -1,7 +1,7 @@
 ---
 roadmap_id: ACS-17A
 plan_id: PLAN-001
-status: drafting
+status: execution_done
 feature_name: acs-studio-app
 author: [Codex]
 created_at: 2026-12-26
@@ -10,10 +10,10 @@ plan_revision: 1
 lead_repo: auto-acs-studio
 depends_on: ["auto-os/PLAN-114"]
 supersedes_spec_components: []
-new_spec_components: []
-touched_goals: []
+new_spec_components: ["docs/specs/acs-studio/gallery.md"]
+touched_goals: ["ACS-17A"]
 affects: [auto-acs-studio/gallery]
-current_step: 0
+current_step: 3
 total_steps: 3
 ---
 
@@ -80,9 +80,9 @@ work 逐项提交验证结果，review 独立复核，merge 按冻结提交确�
 
 ## 8. 执行步骤
 
-- [ ] T-01 · owner_stage: work · 依赖 §4 · 核对产品仓独立检出的 main 和计划登记结果，补 README 反链、`pac.at`、`src/front/app.at` 和测试入口。检查名、ID、端口、依赖及最小打包启动。V-01 / AC-01
-- [ ] T-02 · owner_stage: work · 依赖 T-01 · 新增 `src/front/store.at`、`src/front/pages/gallery.at`、`src/front/pages/detail.at` 与受限的 `src/back/api.at` 资源读取，接入目录、搜索、筛选、布局和焦点。V-02 / AC-02
-- [ ] T-03 · owner_stage: work · 依赖 T-02 · 新增 `src/front/navigation.at` 与 `tests/studio_window.py` 的异常目录和激活回放，交接可启动制品、稳定链接样本及目录版本。V-03 / AC-03
+- [x] T-01 · owner_stage: work · 依赖 §4 · 核对产品仓独立检出的 main 和计划登记结果，补 README 反链、`pac.at`、`src/front/app.at` 和测试入口。检查名、ID、端口、依赖及最小打包启动。V-01 / AC-01
+- [x] T-02 · owner_stage: work · 依赖 T-01 · 新增 `src/front/store.at`、`src/front/pages/gallery.at`、`src/front/pages/detail.at` 与受限的 `src/back/api.at` 资源读取，接入目录、搜索、筛选、布局和焦点。V-02 / AC-02
+- [x] T-03 · owner_stage: work · 依赖 T-02 · 新增 `src/front/navigation.at` 与 `tests/studio_window.py` 的异常目录和激活回放，交接可启动制品、稳定链接样本及目录版本。V-03 / AC-03
 
 独立复审者按 §6 重放正反例并核对原始证据。合入负责人锁定输入、核查受影响消费者和回退路径，再回填 §9。跨仓变更分别保留各仓提交与互链。
 
@@ -90,6 +90,7 @@ work 逐项提交验证结果，review 独立复核，merge 按冻结提交确�
 
 - 2026-12-25 · [原始范围与验收基线](https://github.com/auto-stack/auto-os/blob/6954e4909f99ecd58504c6b84e98fceae88d5820/docs/plans/acs-studio/ACS-17A-app.md)，2026-12-26 按 §4 交接稿转入本仓，保留三项任务与正反例。
 - 2026-12-26 · `stage: new` · `plan_id: PLAN-001` · `roadmap_id: ACS-17A` · `plan_revision: 1` · `outcome: pass` · `next: 待 auto-os/PLAN-114 交付并获实施授权后进入 work T-01`。仅完成正式立项，未执行、未复审、未发行。
+- 2026-12-26 · `stage: work` · `plan_id: PLAN-001` · `roadmap_id: ACS-17A` · `plan_revision: 1` · `outcome: execution_done` · `repo: /home/zpm/autostack/auto-acs-studio` (`main`) · 完成 T-01～T-03 及 SD-01（`docs/specs/acs-studio/gallery.md`）。核定应用 ID `acs-studio`、端口 `17858/17859`、无业务 daemon，交付 `pac.at`、`src/back/api.at`、`src/front/{app,store,navigation,pages/gallery,pages/detail}.at`、`resources/catalog/{v0.5.0,v0.6.0-rc1}/`、`resources/navigation-samples.json` 与 `tests/studio_window.py`。实测路径（Spark Linux ARM64, `auto-ui-tool --internal-vm-exec-ace` 隔离无头 Weston Wayland + `auto-ui-tool gen-vue` Vue 轨生成）：`python3 tests/studio_window.py --case all` 7/7 PASS (31.197s，单用例 2.20s～7.20s <= 10.000s，0 超时，0 业务进程启动；A2R 安装态与 RQ 宿主实机联验按 §4 归 AutoOS PLAN-116)。`next: review`。
 
 ## 10. 待澄清事项
 

@@ -1,0 +1,75 @@
+// src/front/pages/detail.at — Capability detail, read-only local status, and integration entry (PLAN-001 T-02).
+
+use stylekit.styles: card_base, caption_text
+
+style row_between = "w-full flex flex-row items-center justify-between gap-2"
+style row_between_wrap = "w-full flex flex-row flex-wrap items-center justify-between gap-2"
+style row_center = "flex flex-row items-center gap-2"
+style detail_card = "bg-card text-card-foreground rounded-xl shadow-sm border border-border p-4 gap-2"
+style detail_empty = "bg-card text-card-foreground rounded-xl shadow-sm border border-border p-6 items-center justify-center gap-2"
+style entry_bar = "w-full flex flex-row items-center justify-between bg-card text-card-foreground rounded-xl shadow-sm border border-border p-3 gap-2"
+style badge_chip = "px-2 py-0.5 rounded-full text-xs font-medium bg-secondary text-secondary-foreground"
+style detail_tab_active = "px-3 py-1.5 rounded-md text-xs font-medium bg-primary text-primary-foreground cursor-pointer"
+style detail_tab_idle = "px-3 py-1.5 rounded-md text-xs font-medium bg-muted text-muted-foreground hover:bg-accent cursor-pointer"
+
+widget DetailPage (narrow_mode: bool, selected_key: str, selected_platform: str, detail_tab: str, host_mode: str, sel_title: str, sel_summary: str, sel_provider: str, sel_app_id: str, sel_delivery: str, sel_platform_support: str, sel_access_modes: str, sel_limitations: str, sel_legacy_names: str, sel_local_installed: str, sel_local_permitted: str, sel_local_health: str, on_back: msg, on_tab: msg, on_open_app: msg) {
+    msg { Back, Tab(str), OpenApp(str) }
+
+    view {
+        col (style: "flex flex-col gap-4 p-4 h-full overflow-auto bg-background") {
+            if .selected_key == "" {
+                col (style: detail_empty) {
+                    text "Select a capability from the gallery" (style: "text-sm font-medium text-foreground") {}
+                    text "Public release support and read-only local host status are shown separately." (style: caption_text) {}
+                }
+            }
+
+            if .selected_key != "" {
+                row (style: row_between_wrap) {
+                    row (style: row_center) {
+                        if .narrow_mode {
+                            button "← Back" (onclick: .Back, style: "px-2.5 py-1 rounded-md text-xs font-medium border border-border bg-card text-foreground cursor-pointer") {}
+                        }
+                        col (style: "flex flex-col gap-0.5") {
+                            text (text: .sel_title, style: "text-lg font-semibold text-foreground") {}
+                            text (text: "key: " + .selected_key + " · provider: " + .sel_provider, style: caption_text) {}
+                        }
+                    }
+                    text (text: .sel_platform_support, style: badge_chip) {}
+                }
+
+                text (text: .sel_summary, style: "text-sm text-muted-foreground") {}
+
+                row (style: "flex flex-row gap-2") {
+                    button "Overview" (onclick: .Tab("detail"), style: if .detail_tab == "detail" { detail_tab_active } else { detail_tab_idle }) {}
+                    button "5-Way Guides (PLAN-002)" (onclick: .Tab("guides"), style: if .detail_tab == "guides" { detail_tab_active } else { detail_tab_idle }) {}
+                    button "Brick & Composer (PLAN-003)" (onclick: .Tab("bricks"), style: if .detail_tab == "bricks" { detail_tab_active } else { detail_tab_idle }) {}
+                }
+
+                col (style: detail_card) {
+                    text "Public Release Facts (Offline Snapshot)" (style: "text-sm font-semibold text-foreground") {}
+                    text (text: "Delivery Model: " + .sel_delivery, style: "text-xs text-foreground") {}
+                    text (text: "Platform Support (" + .selected_platform + "): " + .sel_platform_support, style: "text-xs text-foreground") {}
+                    text (text: "Access Modes: " + .sel_access_modes, style: "text-xs text-foreground") {}
+                    text (text: "Legacy Aliases: " + .sel_legacy_names, style: caption_text) {}
+                    text (text: "Limitations: " + .sel_limitations, style: caption_text) {}
+                }
+
+                col (style: detail_card) {
+                    text "Read-Only Local Host Status" (style: "text-sm font-semibold text-foreground") {}
+                    text (text: "Host Mode: " + .host_mode, style: caption_text) {}
+                    text (text: "Provider Installed: " + .sel_local_installed, style: "text-xs text-foreground") {}
+                    text (text: "Principal Permitted: " + .sel_local_permitted, style: "text-xs text-foreground") {}
+                    text (text: "Instance Health: " + .sel_local_health, style: "text-xs text-foreground") {}
+                }
+
+                if .sel_app_id != "" {
+                    row (style: entry_bar) {
+                        text (text: "Approved Entry: " + .sel_app_id, style: "text-xs text-foreground") {}
+                        button "Open Entry" (onclick: .OpenApp(.sel_app_id), style: "px-3 py-1.5 rounded-md text-xs font-medium bg-primary text-primary-foreground cursor-pointer") {}
+                    }
+                }
+            }
+        }
+    }
+}

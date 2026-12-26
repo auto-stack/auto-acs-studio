@@ -1,0 +1,38 @@
+// pac.at - ACS Studio (PLAN-001 / ACS-17A)
+//
+// Independent AutoUI system application for AutoOS capability discovery,
+// five-way integration guides, real Brick preview, and sample flow composition.
+// Registered ID: acs-studio (verified free against auto-os/apps.manifest).
+// Ports: front 17858 / back 17859 (verified free against auto-os/apps.manifest).
+// Intentionally declares NO business daemon (no auto-get / auto-notes / etc.).
+
+name: "acs-studio"
+version: "0.6.0"
+description: "ACS Studio - AutoOS Capability Directory, Integration Guides, Brick Preview & Flow Composer"
+
+scene: "ui"
+render: "vue"
+api: "vm"
+front_port: 17858
+back_port: 17859
+icon: "layers"
+title: "ACS Studio"
+title_zh: "ACS Studio"
+category: "system"
+desktop: "true"
+
+dep themes {
+    path: "vendor/themes"
+}
+
+dep stylekit {
+    path: "vendor/stylekit"
+}
+
+pacs {
+    id: "auto-acs-studio"
+    title: "ACS Studio"
+    repository: "https://github.com/auto-stack/auto-acs-studio"
+    delivery: "user-zip"
+    keywords: ["acs", "acs-studio", "capabilities", "系统能力中心", "系统能力"]
+}

@@ -15,8 +15,14 @@
 | [ACS-18A · PLAN-003](docs/plans/003-acs-studio-bricks.md) | 真实组件的样本预览、变体切换和键盘可完成的布局编辑 |
 | [ACS-18B · PLAN-004](docs/plans/004-acs-studio-flows.md) | 事件与字段连线、模拟试跑、组合草稿导入和导出 |
 
+## 应用身份（PLAN-001 核定）
+
+- **注册 ID**：`acs-studio`（已核对 `auto-os/apps.manifest` 无冲突）
+- **端口**：`front_port: 17858`、`back_port: 17859`（已核对 `auto-os/apps.manifest` 无冲突）
+- **后台依赖**：无业务 daemon（独立只读读取随包 `resources/catalog/`）
+- **入口**：`pac.at`、`src/front/app.at`、`src/back/api.at`
+- **验证入口**：`python3 tests/studio_window.py --case all`
+
 ## 当前进度
 
-本仓已建立，默认分支为 `main`。当前提供设计和立项资料，尚无可运行的 AutoUI 工程。可将 [AutoOS 中的交互原型](https://github.com/auto-stack/auto-os/blob/main/docs/design/prototypes/acs.html) 保存为 HTML，在浏览器中离线走查。原型使用静态样本，不读取本机状态。
-
-四项应用计划已在 Spark [正式登记](https://github.com/auto-stack/auto-acs-studio/commit/5bbbb993ff530edce21e0723adb90ab18d722965)，共 12 项任务，均为 `drafting`，尚未执行。收到 [AutoOS PLAN-114](https://github.com/auto-stack/auto-os/blob/main/docs/plans/114-acs-release-catalog.md) 的发行快照和测试样本后按上表顺序推进。实施与复审记录归[本仓计划](docs/plans/README.md)。AutoOS [PLAN-116](https://github.com/auto-stack/auto-os/blob/main/docs/plans/116-acs-studio-delivery.md) 汇合本机、官网和应用三路交付，负责预装和联合验收。ACS-19 仍为后续候选。
+`PLAN-001`（ACS-17A 独立 AutoUI 应用与离线图鉴）正在本仓 `main` 推进；系统注册、组合固定与联合验收由 [AutoOS PLAN-116](https://github.com/auto-stack/auto-os/blob/main/docs/plans/116-acs-studio-delivery.md) 负责。ACS-19 仍为后续候选。

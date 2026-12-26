@@ -1,0 +1,133 @@
+// src/back/api.at — Restricted bundled-resource reader for ACS Studio (PLAN-001).
+//
+// Security & offline contract:
+// - Reads ONLY the bundled release catalog under `resources/catalog/<ver>/`
+//   or an explicit test override `ACS_STUDIO_CATALOG_PATH` (validated to be
+//   a regular file with no parent traversal).
+// - NEVER invokes business daemons, network requests, or arbitrary host writes.
+// - NEVER falls back to hardcoded prototype samples when the catalog is missing,
+//   empty, corrupted, or version-mismatched.
+
+pub type CatalogLoadResult = {
+    ok: bool
+    status: str
+    error_code: str
+    error_message: str
+    source_label: str
+    version: str
+    raw_json: str
+}
+
+fn impl_resolve_catalog_path(ver str) str {
+    let custom str = Env.get("ACS_STUDIO_CATALOG_PATH")
+    if custom != "" {
+        return custom
+    }
+    var target_ver str = ver
+    if target_ver == "" {
+        target_ver = "0.6.0-rc1"
+    }
+    let root str = Env.get("ACS_STUDIO_RESOURCE_ROOT")
+    if root != "" {
+        return fs.join(root, "catalog/v" + target_ver + "/acs-catalog.public.json")
+    }
+    return "resources/catalog/v" + target_ver + "/acs-catalog.public.json"
+}
+
+fn impl_load_catalog(expected_version str) CatalogLoadResult {
+    let path str = impl_resolve_catalog_path(expected_version)
+    if path == "" {
+        return CatalogLoadResult {
+            ok: false,
+            status: "missing",
+            error_code: "CATALOG_MISSING",
+            error_message: "Catalog path is empty. Restore bundled resources/catalog/ snapshot.",
+            source_label: "bundled",
+            version: "",
+            raw_json: ""
+        }
+    }
+    if !File.exists(path) {
+        return CatalogLoadResult {
+            ok: false,
+            status: "missing",
+            error_code: "CATALOG_MISSING",
+            error_message: "Bundled catalog snapshot not found. Reinstall or restore resources/catalog/.",
+            source_label: "bundled",
+            version: "",
+            raw_json: ""
+        }
+    }
+    let raw str = File.read_text(path)
+    if raw == "" {
+        return CatalogLoadResult {
+            ok: false,
+            status: "empty",
+            error_code: "CATALOG_EMPTY",
+            error_message: "Catalog file is empty. No prototype fallback is allowed.",
+            source_label: "bundled",
+            version: "",
+            raw_json: ""
+        }
+    }
+    var parse_ok bool = true
+    var parsed = nil
+    try {
+        parsed = json.parse(raw)
+    } catch {
+        parse_ok = false
+    }
+    if !parse_ok || parsed == nil {
+        return CatalogLoadResult {
+            ok: false,
+            status: "corrupted",
+            error_code: "CATALOG_CORRUPTED",
+            error_message: "Catalog JSON is malformed or corrupted. Restore a verified snapshot.",
+            source_label: "bundled",
+            version: "",
+            raw_json: ""
+        }
+    }
+    let schema str = "" + parsed.schema
+    if schema != "acs.catalog.public/1" {
+        return CatalogLoadResult {
+            ok: false,
+            status: "corrupted",
+            error_code: "CATALOG_SCHEMA_INVALID",
+            error_message: "Unsupported catalog schema. Expected acs.catalog.public/1.",
+            source_label: "bundled",
+            version: "",
+            raw_json: ""
+        }
+    }
+    let actual_ver str = "" + parsed.release.version
+    if expected_version != "" && actual_ver != expected_version {
+        return CatalogLoadResult {
+            ok: false,
+            status: "version_mismatch",
+            error_code: "CATALOG_VERSION_MISMATCH",
+            error_message: "Catalog version " + actual_ver + " does not match expected " + expected_version + ".",
+            source_label: "bundled",
+            version: actual_ver,
+            raw_json: ""
+        }
+    }
+    var src_label str = "bundled"
+    if Env.get("ACS_STUDIO_CATALOG_PATH") != "" {
+        src_label = "override"
+    }
+    return CatalogLoadResult {
+        ok: true,
+        status: "ok",
+        error_code: "",
+        error_message: "",
+        source_label: src_label,
+        version: actual_ver,
+        raw_json: raw
+    }
+}
+
+#[api(method = "POST", path = "/api/acs/load-catalog")]
+pub fn acs_load_catalog(expected_version str) CatalogLoadResult {
+    return impl_load_catalog(expected_version)
+}

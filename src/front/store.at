@@ -1,0 +1,598 @@
+// src/front/store.at — Shared ACS Studio directory, filter, detail, and navigation model (PLAN-001 T-02).
+
+use back.api: acs_load_catalog
+
+fn normalize_view_tab(raw str) str {
+    if raw == "detail" || raw == "guides" || raw == "bricks" || raw == "composer" {
+        return raw
+    }
+    return "detail"
+}
+
+fn is_valid_capability_key_format(key str) bool {
+    if key == "" {
+        return false
+    }
+    if key.len() > 64 {
+        return false
+    }
+    if key.contains(" ") || key.contains("\t") || key.contains("\n") || key.contains("..") || key.contains("/") {
+        return false
+    }
+    return true
+}
+
+fn should_ignore_duplicate_seq(req_seq int, last_seq int) bool {
+    if req_seq <= 0 {
+        return false
+    }
+    return req_seq <= last_seq
+}
+
+fn parse_positive_int(s str) int {
+    if s == "" {
+        return 0
+    }
+    var val int = 0
+    try {
+        val = json.parse(s)
+    } catch {
+        val = 0
+    }
+    return val
+}
+
+store StudioStore {
+    model {
+        var catalog_version str = "0.6.0-rc1"
+        var expected_version str = "0.6.0-rc1"
+        var catalog_source str = "bundled"
+        var catalog_status str = "loading"
+        var catalog_error_code str = ""
+        var catalog_error_msg str = ""
+        var raw_catalog_json str = ""
+
+        var local_platform str = "linux/arm64"
+        var selected_platform str = "linux/arm64"
+        var selected_category str = "all"
+        var search_query str = ""
+
+        var host_mode str = "standalone"
+        var last_req_seq int = 0
+        var active_view str = "gallery"
+        var detail_tab str = "detail"
+        var selected_key str = ""
+        var focus_index int = 0
+        var saved_scroll int = 0
+        var narrow_mode bool = false
+        var nav_notice str = ""
+        var unknown_key_banner str = ""
+
+        var draft_dirty bool = false
+        var draft_summary str = ""
+
+        var user_open_count int = 0
+        var last_user_open_target str = ""
+
+        var all_rows = []
+        var visible_rows = []
+        var visible_keys str = ""
+        var total_count int = 0
+        var visible_count int = 0
+
+        var sel_title str = ""
+        var sel_summary str = ""
+        var sel_provider str = ""
+        var sel_app_id str = ""
+        var sel_delivery str = ""
+        var sel_platform_support str = ""
+        var sel_access_modes str = ""
+        var sel_limitations str = ""
+        var sel_legacy_names str = ""
+        var sel_local_installed str = "unknown"
+        var sel_local_permitted str = "unknown"
+        var sel_local_health str = "unknown"
+    }
+
+    msg Msg {
+        LoadCatalog(str),
+        SetSearch(str),
+        SetPlatform(str),
+        SetCategory(str),
+        SelectCapability(str),
+        BackToGallery,
+        SetDetailTab(str),
+        ToggleNarrow,
+        FocusNext,
+        FocusPrev,
+        OpenFocused,
+        ApplyNavPacket(str),
+        ApplyOverlayPacket(str),
+        SetDraft(str),
+        UserOpenEntry(str),
+        DismissNotice
+    }
+
+    on {
+        .LoadCatalog(ver) -> {
+            .expected_version = ver
+            .catalog_status = "loading"
+            .catalog_error_code = ""
+            .catalog_error_msg = ""
+            .all_rows = []
+            .visible_rows = []
+            .visible_keys = ""
+            .total_count = 0
+            .visible_count = 0
+            var res = acs_load_catalog(ver).wait
+            if !res.ok {
+                .catalog_status = res.status
+                .catalog_error_code = res.error_code
+                .catalog_error_msg = res.error_message
+                .catalog_source = res.source_label
+                .raw_catalog_json = ""
+                .selected_key = ""
+            } else {
+                .catalog_status = "ok"
+                .catalog_version = res.version
+                .catalog_source = res.source_label
+                .raw_catalog_json = res.raw_json
+                let doc = json.parse(res.raw_json)
+                var rows = []
+                for cap in doc.capabilities {
+                    let ckey str = "" + cap.capability_key
+                    let den str = "" + cap.display_name.en
+                    let dzh str = "" + cap.display_name.zh
+                    let sen str = "" + cap.summary.en
+                    let szh str = "" + cap.summary.zh
+                    let cat str = "" + cap.category
+                    let dm str = "" + cap.delivery_model
+                    let prov str = "" + cap.provider
+                    var aid str = ""
+                    if cap.app_id != nil {
+                        aid = "" + cap.app_id
+                    }
+                    var leg str = ""
+                    for l in cap.legacy_names {
+                        if leg != "" { leg = leg + ", " }
+                        leg = leg + ("" + l)
+                    }
+                    var terms str = ""
+                    for t in cap.studio_search_terms {
+                        if terms != "" { terms = terms + " " }
+                        terms = terms + ("" + t)
+                    }
+                    var p_status str = "unsupported"
+                    var modes str = ""
+                    var lims str = ""
+                    for rec in doc.records {
+                        let rkey str = "" + rec.capability_key
+                        if rkey == ckey {
+                            let rplat str = ("" + rec.target_os) + "/" + ("" + rec.target_arch)
+                            let rmode str = "" + rec.access_mode
+                            if !modes.contains(rmode) {
+                                if modes != "" { modes = modes + ", " }
+                                modes = modes + rmode
+                            }
+                            if rplat == .selected_platform {
+                                let st str = "" + rec.support_status
+                                if st == "supported" || p_status == "unsupported" {
+                                    p_status = st
+                                }
+                                for lm in rec.limitations {
+                                    let lms str = "" + lm
+                                    if !lims.contains(lms) {
+                                        if lims != "" { lims = lims + " | " }
+                                        lims = lims + lms
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    let blob str = (ckey + " " + den + " " + dzh + " " + sen + " " + szh + " " + cat + " " + prov + " " + aid + " " + leg + " " + terms + " " + modes).lower()
+                    rows.push({
+                        capability_key: ckey,
+                        display_en: den,
+                        display_zh: dzh,
+                        summary_en: sen,
+                        summary_zh: szh,
+                        category: cat,
+                        delivery_model: dm,
+                        provider: prov,
+                        app_id: aid,
+                        platform_support: p_status,
+                        access_modes: modes,
+                        limitations: lims,
+                        legacy_names: leg,
+                        search_blob: blob,
+                        provider_installed: "unknown",
+                        principal_permitted: "unknown",
+                        instance_health: "unknown",
+                        status_freshness: "unknown"
+                    })
+                }
+                .all_rows = rows
+                .total_count = rows.len()
+                var vis = []
+                var vkeys str = ""
+                let qlow str = .search_query.lower()
+                for r in rows {
+                    if (.selected_category == "all" || r.category == .selected_category) && (qlow == "" || r.search_blob.contains(qlow)) {
+                        vis.push(r)
+                        if vkeys != "" { vkeys = vkeys + "," }
+                        vkeys = vkeys + r.capability_key
+                    }
+                }
+                .visible_rows = vis
+                .visible_keys = vkeys
+                .visible_count = vis.len()
+            }
+        }
+
+        .SetSearch(q) -> {
+            .search_query = q
+            var vis = []
+            var vkeys str = ""
+            let qlow str = q.lower()
+            for r in .all_rows {
+                if (.selected_category == "all" || r.category == .selected_category) && (qlow == "" || r.search_blob.contains(qlow)) {
+                    vis.push(r)
+                    if vkeys != "" { vkeys = vkeys + "," }
+                    vkeys = vkeys + r.capability_key
+                }
+            }
+            .visible_rows = vis
+            .visible_keys = vkeys
+            .visible_count = vis.len()
+            .focus_index = 0
+        }
+
+        .SetPlatform(plat) -> {
+            .selected_platform = plat
+            if plat != .local_platform {
+                .sel_local_installed = "unknown"
+                .sel_local_permitted = "unknown"
+                .sel_local_health = "unknown"
+            }
+            if .raw_catalog_json != "" {
+                let doc = json.parse(.raw_catalog_json)
+                var updated = []
+                for r in .all_rows {
+                    var p_status str = "unsupported"
+                    var lims str = ""
+                    for rec in doc.records {
+                        let rkey str = "" + rec.capability_key
+                        let rplat str = ("" + rec.target_os) + "/" + ("" + rec.target_arch)
+                        if rkey == r.capability_key && rplat == plat {
+                            let st str = "" + rec.support_status
+                            if st == "supported" || p_status == "unsupported" {
+                                p_status = st
+                            }
+                            for lm in rec.limitations {
+                                let lms str = "" + lm
+                                if !lims.contains(lms) {
+                                    if lims != "" { lims = lims + " | " }
+                                    lims = lims + lms
+                                }
+                            }
+                        }
+                    }
+                    updated.push({
+                        capability_key: r.capability_key,
+                        display_en: r.display_en,
+                        display_zh: r.display_zh,
+                        summary_en: r.summary_en,
+                        summary_zh: r.summary_zh,
+                        category: r.category,
+                        delivery_model: r.delivery_model,
+                        provider: r.provider,
+                        app_id: r.app_id,
+                        platform_support: p_status,
+                        access_modes: r.access_modes,
+                        limitations: lims,
+                        legacy_names: r.legacy_names,
+                        search_blob: r.search_blob,
+                        provider_installed: r.provider_installed,
+                        principal_permitted: r.principal_permitted,
+                        instance_health: r.instance_health,
+                        status_freshness: r.status_freshness
+                    })
+                    if r.capability_key == .selected_key {
+                        .sel_platform_support = p_status
+                        .sel_limitations = lims
+                    }
+                }
+                .all_rows = updated
+                var vis = []
+                var vkeys str = ""
+                let qlow str = .search_query.lower()
+                for r in updated {
+                    if (.selected_category == "all" || r.category == .selected_category) && (qlow == "" || r.search_blob.contains(qlow)) {
+                        vis.push(r)
+                        if vkeys != "" { vkeys = vkeys + "," }
+                        vkeys = vkeys + r.capability_key
+                    }
+                }
+                .visible_rows = vis
+                .visible_keys = vkeys
+                .visible_count = vis.len()
+            }
+        }
+
+        .SetCategory(cat) -> {
+            .selected_category = cat
+            var vis = []
+            var vkeys str = ""
+            let qlow str = .search_query.lower()
+            for r in .all_rows {
+                if (cat == "all" || r.category == cat) && (qlow == "" || r.search_blob.contains(qlow)) {
+                    vis.push(r)
+                    if vkeys != "" { vkeys = vkeys + "," }
+                    vkeys = vkeys + r.capability_key
+                }
+            }
+            .visible_rows = vis
+            .visible_keys = vkeys
+            .visible_count = vis.len()
+            .focus_index = 0
+        }
+
+        .SelectCapability(key) -> {
+            var found bool = false
+            var idx int = 0
+            for r in .visible_rows {
+                if r.capability_key == key {
+                    .focus_index = idx
+                    .saved_scroll = idx * 64
+                }
+                idx = idx + 1
+            }
+            for r in .all_rows {
+                if r.capability_key == key {
+                    found = true
+                    .selected_key = r.capability_key
+                    .sel_title = r.display_zh + " (" + r.display_en + ")"
+                    .sel_summary = r.summary_zh
+                    .sel_provider = r.provider
+                    .sel_app_id = r.app_id
+                    .sel_delivery = r.delivery_model
+                    .sel_platform_support = r.platform_support
+                    .sel_access_modes = r.access_modes
+                    .sel_limitations = r.limitations
+                    .sel_legacy_names = r.legacy_names
+                    if .host_mode == "managed" && .selected_platform == .local_platform {
+                        if r.status_freshness == "stale" {
+                            .sel_local_installed = "待检查"
+                            .sel_local_permitted = "待检查"
+                            .sel_local_health = "待检查"
+                        } else {
+                            .sel_local_installed = r.provider_installed
+                            .sel_local_permitted = r.principal_permitted
+                            .sel_local_health = r.instance_health
+                        }
+                    } else {
+                        .sel_local_installed = "unknown"
+                        .sel_local_permitted = "unknown"
+                        .sel_local_health = "unknown"
+                    }
+                    .unknown_key_banner = ""
+                    .active_view = "detail"
+                }
+            }
+            if !found {
+                .unknown_key_banner = "Unknown capability key: " + key
+                .active_view = "gallery"
+            }
+        }
+
+        .BackToGallery -> {
+            .active_view = "gallery"
+        }
+
+        .SetDetailTab(tab) -> {
+            if tab == "detail" || tab == "guides" || tab == "bricks" || tab == "composer" {
+                .detail_tab = tab
+            } else {
+                .detail_tab = "detail"
+            }
+        }
+
+        .ToggleNarrow -> {
+            .narrow_mode = !.narrow_mode
+        }
+
+        .FocusNext -> {
+            if .visible_count > 0 && .focus_index + 1 < .visible_count {
+                .focus_index = .focus_index + 1
+                .saved_scroll = .focus_index * 64
+            }
+        }
+
+        .FocusPrev -> {
+            if .focus_index > 0 {
+                .focus_index = .focus_index - 1
+                .saved_scroll = .focus_index * 64
+            }
+        }
+
+        .OpenFocused -> {
+            if .visible_count > 0 && .focus_index < .visible_count {
+                let row = .visible_rows[.focus_index]
+                .selected_key = row.capability_key
+                .sel_title = row.display_zh + " (" + row.display_en + ")"
+                .sel_summary = row.summary_zh
+                .sel_provider = row.provider
+                .sel_app_id = row.app_id
+                .sel_delivery = row.delivery_model
+                .sel_platform_support = row.platform_support
+                .sel_access_modes = row.access_modes
+                .sel_limitations = row.limitations
+                .sel_legacy_names = row.legacy_names
+                if .host_mode == "managed" && .selected_platform == .local_platform {
+                    if row.status_freshness == "stale" {
+                        .sel_local_installed = "待检查"
+                        .sel_local_permitted = "待检查"
+                        .sel_local_health = "待检查"
+                    } else {
+                        .sel_local_installed = row.provider_installed
+                        .sel_local_permitted = row.principal_permitted
+                        .sel_local_health = row.instance_health
+                    }
+                } else {
+                    .sel_local_installed = "unknown"
+                    .sel_local_permitted = "unknown"
+                    .sel_local_health = "unknown"
+                }
+                .unknown_key_banner = ""
+                .active_view = "detail"
+            }
+        }
+
+        .ApplyNavPacket(pkt) -> {
+            let parts = pkt.split("|")
+            if parts.len() >= 4 {
+                let seq_str str = "" + parts[0]
+                var seq int = 0
+                if seq_str == "1" { seq = 1 }
+                if seq_str == "2" { seq = 2 }
+                if seq_str == "3" { seq = 3 }
+                if seq_str == "4" { seq = 4 }
+                if seq_str == "5" { seq = 5 }
+                if seq_str == "6" { seq = 6 }
+                if seq_str == "7" { seq = 7 }
+                if seq_str == "8" { seq = 8 }
+                if seq_str == "9" { seq = 9 }
+                if seq_str == "10" { seq = 10 }
+                let target_key str = "" + parts[1]
+                let view_tab str = "" + parts[2]
+                let source str = "" + parts[3]
+                if seq > 0 && seq <= .last_req_seq {
+                    .nav_notice = "Duplicate request ignored (seq=" + seq_str + ")"
+                } else {
+                    if seq > 0 {
+                        .last_req_seq = seq
+                    }
+                    if source == "managed-desktop" || source == "settings" || source == "launcher" {
+                        .host_mode = "managed"
+                    }
+                    if target_key == "" || target_key.len() > 64 || target_key.contains(" ") || target_key.contains("..") || target_key.contains("/") {
+                        .unknown_key_banner = "Invalid capability key rejected: " + target_key
+                        .active_view = "gallery"
+                    } else {
+                        if view_tab == "detail" || view_tab == "guides" || view_tab == "bricks" || view_tab == "composer" {
+                            .detail_tab = view_tab
+                        } else {
+                            .detail_tab = "detail"
+                        }
+                        var found bool = false
+                        for r in .all_rows {
+                            if r.capability_key == target_key {
+                                found = true
+                                .selected_key = r.capability_key
+                                .sel_title = r.display_zh + " (" + r.display_en + ")"
+                                .sel_summary = r.summary_zh
+                                .sel_provider = r.provider
+                                .sel_app_id = r.app_id
+                                .sel_delivery = r.delivery_model
+                                .sel_platform_support = r.platform_support
+                                .sel_access_modes = r.access_modes
+                                .sel_limitations = r.limitations
+                                .sel_legacy_names = r.legacy_names
+                                if .host_mode == "managed" && .selected_platform == .local_platform {
+                                    if r.status_freshness == "stale" {
+                                        .sel_local_installed = "待检查"
+                                        .sel_local_permitted = "待检查"
+                                        .sel_local_health = "待检查"
+                                    } else {
+                                        .sel_local_installed = r.provider_installed
+                                        .sel_local_permitted = r.principal_permitted
+                                        .sel_local_health = r.instance_health
+                                    }
+                                } else {
+                                    .sel_local_installed = "unknown"
+                                    .sel_local_permitted = "unknown"
+                                    .sel_local_health = "unknown"
+                                }
+                                .unknown_key_banner = ""
+                                .active_view = "detail"
+                            }
+                        }
+                        if !found {
+                            .unknown_key_banner = "Unknown capability key: " + target_key
+                            .active_view = "gallery"
+                        }
+                    }
+                }
+            }
+        }
+
+        .ApplyOverlayPacket(pkt) -> {
+            let parts = pkt.split("|")
+            if parts.len() >= 5 {
+                let ckey str = "" + parts[0]
+                let installed str = "" + parts[1]
+                let permitted str = "" + parts[2]
+                let health str = "" + parts[3]
+                let freshness str = "" + parts[4]
+                .host_mode = "managed"
+                var updated = []
+                for r in .all_rows {
+                    if r.capability_key == ckey {
+                        updated.push({
+                            capability_key: r.capability_key,
+                            display_en: r.display_en,
+                            display_zh: r.display_zh,
+                            summary_en: r.summary_en,
+                            summary_zh: r.summary_zh,
+                            category: r.category,
+                            delivery_model: r.delivery_model,
+                            provider: r.provider,
+                            app_id: r.app_id,
+                            platform_support: r.platform_support,
+                            access_modes: r.access_modes,
+                            limitations: r.limitations,
+                            legacy_names: r.legacy_names,
+                            search_blob: r.search_blob,
+                            provider_installed: installed,
+                            principal_permitted: permitted,
+                            instance_health: health,
+                            status_freshness: freshness
+                        })
+                        if .selected_key == ckey && .selected_platform == .local_platform {
+                            if freshness == "stale" {
+                                .sel_local_installed = "待检查"
+                                .sel_local_permitted = "待检查"
+                                .sel_local_health = "待检查"
+                            } else {
+                                .sel_local_installed = installed
+                                .sel_local_permitted = permitted
+                                .sel_local_health = health
+                            }
+                        }
+                    } else {
+                        updated.push(r)
+                    }
+                }
+                .all_rows = updated
+            }
+        }
+
+        .SetDraft(text) -> {
+            .draft_summary = text
+            .draft_dirty = text != ""
+        }
+
+        .UserOpenEntry(target) -> {
+            if target != "" {
+                .user_open_count = .user_open_count + 1
+                .last_user_open_target = target
+                .nav_notice = "User-initiated open requested: " + target
+            }
+        }
+
+        .DismissNotice -> {
+            .nav_notice = ""
+            .unknown_key_banner = ""
+        }
+    }
+}
