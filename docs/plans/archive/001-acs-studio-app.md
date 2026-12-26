@@ -1,7 +1,7 @@
 ---
 roadmap_id: ACS-17A
 plan_id: PLAN-001
-status: execution_done
+status: archived
 feature_name: acs-studio-app
 author: [Codex]
 created_at: 2026-12-26
@@ -91,6 +91,9 @@ work 逐项提交验证结果，review 独立复核，merge 按冻结提交确�
 - 2026-12-25 · [原始范围与验收基线](https://github.com/auto-stack/auto-os/blob/6954e4909f99ecd58504c6b84e98fceae88d5820/docs/plans/acs-studio/ACS-17A-app.md)，2026-12-26 按 §4 交接稿转入本仓，保留三项任务与正反例。
 - 2026-12-26 · `stage: new` · `plan_id: PLAN-001` · `roadmap_id: ACS-17A` · `plan_revision: 1` · `outcome: pass` · `next: 待 auto-os/PLAN-114 交付并获实施授权后进入 work T-01`。仅完成正式立项，未执行、未复审、未发行。
 - 2026-12-26 · `stage: work` · `plan_id: PLAN-001` · `roadmap_id: ACS-17A` · `plan_revision: 1` · `outcome: execution_done` · `repo: /home/zpm/autostack/auto-acs-studio` (`main`) · 完成 T-01～T-03 及 SD-01（`docs/specs/acs-studio/gallery.md`）。核定应用 ID `acs-studio`、端口 `17858/17859`、无业务 daemon，交付 `pac.at`、`src/back/api.at`、`src/front/{app,store,navigation,pages/gallery,pages/detail}.at`、`resources/catalog/{v0.5.0,v0.6.0-rc1}/`、`resources/navigation-samples.json` 与 `tests/studio_window.py`。实测路径（Spark Linux ARM64, `auto-ui-tool --internal-vm-exec-ace` 隔离无头 Weston Wayland + `auto-ui-tool gen-vue` Vue 轨生成）：`python3 tests/studio_window.py --case all` 7/7 PASS (31.197s，单用例 2.20s～7.20s <= 10.000s，0 超时，0 业务进程启动；A2R 安装态与 RQ 宿主实机联验按 §4 归 AutoOS PLAN-116)。`next: review`。
+- 2026-12-26 · `stage: review` · `plan_id: PLAN-001` · `roadmap_id: ACS-17A` · `plan_revision: 1` · `reviewed_commit: 33fcd21a541eedd2bac393892245ed50722048bb` · `outcome: needs_fix` · 独立复审发现 F-01（`req_seq > 10` 去重失效）、F-02（`..` 遍历未拒与畸形目录触发 VM trap）、F-03（未索引 `contract_version`、缺 `files`/`language` 分类、切回本机平台丢失本机状态）、F-04（死代码与旧式空键横幅）。`next: work`。
+- 2026-12-26 · `stage: review` · `plan_id: PLAN-001` · `roadmap_id: ACS-17A` · `plan_revision: 1` · `reviewed_commit: 17619a1a260d26eda53fb6abd1856eb3610fc104` · `outcome: pass` · 独立复审复验 17/17 对抗用例及 10/10 套件全部通过（`34.9727s`，`overruns=0`，最大单用例 `5.7389s <= 10.000s`，`audit_autoui.py` 0 死样式），详见 [plan-001.md](../../reviews/plan-001.md)。`next: merge`。
+- 2026-12-26 · `stage: merge` · `plan_id: PLAN-001` · `roadmap_id: ACS-17A` · `plan_revision: 1` · `landed_commit: 17619a1a260d26eda53fb6abd1856eb3610fc104` · `outcome: archived` · 已沉淀规范 [gallery.md](../../specs/acs-studio/gallery.md)、交付报告 [plan-001.md](../../reports/plan-001.md) 并归档，解锁下游 PLAN-002。
 
 ## 10. 待澄清事项
 

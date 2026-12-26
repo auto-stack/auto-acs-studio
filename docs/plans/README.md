@@ -8,7 +8,7 @@ Spark 于 2026-12-26 在 [5bbbb993ff](https://github.com/auto-stack/auto-acs-stu
 
 | 路线与正式计划 | 名称 | 直接前置 | 下游 | 登记状态 |
 |---|---|---|---|---|
-| [ACS-17A · PLAN-001](001-acs-studio-app.md) | 独立 AutoUI 应用与离线图鉴 | [ACS-16A · auto-os/PLAN-114](https://github.com/auto-stack/auto-os/blob/main/docs/plans/114-acs-release-catalog.md) | [ACS-17B · PLAN-002](002-acs-studio-guides.md) | drafting · 0/3 |
+| [ACS-17A · PLAN-001](archive/001-acs-studio-app.md) | 独立 AutoUI 应用与离线图鉴 | [ACS-16A · auto-os/PLAN-114](https://github.com/auto-stack/auto-os/blob/main/docs/plans/114-acs-release-catalog.md) | [ACS-17B · PLAN-002](002-acs-studio-guides.md) | archived · 3/3 (`17619a1`) |
 | [ACS-17B · PLAN-002](002-acs-studio-guides.md) | 五种接入指南与可验证示例 | [ACS-17A · PLAN-001](001-acs-studio-app.md) | [ACS-18A · PLAN-003](003-acs-studio-bricks.md) | drafting · 0/3 |
 | [ACS-18A · PLAN-003](003-acs-studio-bricks.md) | 真实 Brick 预览与页面拼装 | [ACS-17B · PLAN-002](002-acs-studio-guides.md) | [ACS-18B · PLAN-004](004-acs-studio-flows.md) | drafting · 0/3 |
 | [ACS-18B · PLAN-004](004-acs-studio-flows.md) | 事件连线、模拟试跑与草稿交换 | [ACS-18A · PLAN-003](003-acs-studio-bricks.md) | [ACS-RC · auto-os/PLAN-116](https://github.com/auto-stack/auto-os/blob/main/docs/plans/116-acs-studio-delivery.md) | drafting · 0/3 |

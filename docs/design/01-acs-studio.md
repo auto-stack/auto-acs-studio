@@ -13,7 +13,7 @@ ACS Studio 是 [AutoOS 系统能力体系](https://github.com/auto-stack/auto-os
 | 组件与示例 | 将实际导出、宿主限制、版本和验证记录关联到能力详情 | 保留可以阅读的说明，撤下失效的可运行标记 |
 | 用户选择的草稿 | 先校验，再将布局和字段映射载入编辑器 | 错误定位到节点或字段，保留原稿，导入不触发试跑 |
 
-中英文标题均为 **ACS Studio**。系统能力中心是中文搜索别名。应用 ID 暂拟 `acs-studio`，由 [ACS-17A · PLAN-001](../plans/001-acs-studio-app.md) 在实现时核对注册冲突和 17xxx 端口。后续工程使用 `pac.at` 声明应用身份，`src/front/app.at` 组织 AutoUI 页面，`src/back/api.at` 限定本地资源及草稿读写。系统能力无需 Studio 常驻，关闭窗口不终止其他应用的下载。
+中英文标题均为 **ACS Studio**。系统能力中心是中文搜索别名。应用 ID 已由 [ACS-17A · PLAN-001](../plans/archive/001-acs-studio-app.md) 核定为 `acs-studio`（端口 `17858/17859`，无业务 daemon，已通过 Spark Linux ARM64 原生 ACE 窗口与 Vue 轨生成验证）。工程使用 `pac.at` 声明应用身份，`src/front/app.at` 组织 AutoUI 页面，`src/back/api.at` 限定本地资源及草稿读写。系统能力无需 Studio 常驻，关闭窗口不终止其他应用的下载。
 
 ## 2. 从查找能力到选择接入方式
 
