@@ -33,7 +33,7 @@
           "errors": "400 unsupported_version | 400 invalid_request | 403 permission_denied | 409 conflict | checksum_mismatch | destination_exists",
           "snippets": {
             "deps": "pac.at: back_process: \"managed\", daemon: \"auto-get\"",
-            "imports": "use back.api: dc_list_tasks, dc_submit_task",
+            "imports": "use back.api: dc_health, dc_snapshot, dc_submit, dc_submit_checked, dc_task",
             "mount": "Proxy invokes GET /api/health then POST /api/list with interface_version=downloads.fpack/1",
             "backend_call": "POST /api/list { \"interface_version\": \"downloads.fpack/1\", \"scope\": \"owner\" }",
             "checklist": "1) Check /api/health interface; 2) Use unique request_id per submit; 3) Handle 403/409 without auto-retrying writes."
@@ -43,7 +43,8 @@
             "command": "python3 tests/examples/downloads_service_readonly.py",
             "positive_passed": true,
             "negative_passed": true,
-            "snippet_sha256": "af3d5249e4ed68825e5d83e50bf269d99b35048989ba1cc9873a34c4c88140dc"
+            "snippet_sha256": "f065170a7b715058bc7b4ff19eb24a587473f54d93c98881c1201ae02fd141af",
+            "snippet_rt_hash": "413:32862"
           }
         },
         "static_link": {
@@ -58,12 +59,12 @@
             "Distinguished as rust_source_dep (not prebuilt_static or auto_module).",
             "Caller owns HTTP client initialization and drop; bypasses shared desktop queue."
           ],
-          "errors": "DownloadError::{Transport, ChecksumMismatch, DestinationExists}",
+          "errors": "TransferError { code, message } (auto_get_download)",
           "snippets": {
             "deps": "Cargo.toml: auto-get-download = { version = \"=0.1.0\", path = \"../auto-get/crates/auto-get-download\" }",
-            "imports": "use download_core::{Source, DownloadError, download};",
+            "imports": "use auto_get_download::{download_file, DownloadRequest, DownloadMode, DownloadEvent, TransferError, Source};",
             "mount": "Host Rust crate only; no UI mount.",
-            "backend_call": "download_core::download(&source, &target_path)?",
+            "backend_call": "download_file(&request, &on_event)?",
             "checklist": "1) Pin exact =0.1.0; 2) Verify target dir scope; 3) Release temp .part on cancel."
           }
         },
@@ -103,7 +104,7 @@
           ],
           "errors": "ape.permission | ape.compatibility | ape.resource",
           "snippets": {
-            "deps": "plugin.atom: schema = \"ape.plugin/v2\", point = \"ui.status/v1\", permissions = [\"ui.render\"]",
+            "deps": "plugin.atom: schema = \"ape.plugin/v2\", contributes = [{ point = \"ui.status/v1\" }], permissions = [\"ui.render\"]",
             "imports": "Host ExtensionRegistry::autoedit_default()",
             "mount": "Host renders UiNode status badge (<= 256 nodes, <= 32 KiB)",
             "backend_call": "Read-only projection only; zero write calls",
@@ -143,7 +144,8 @@
             "command": "python3 tests/studio_guides.py --case examples",
             "positive_passed": true,
             "negative_passed": true,
-            "snippet_sha256": "b2d169f4fc7470dfac91a4743a5369decbdca0934a777f98dcdbf7139af62966"
+            "snippet_sha256": "b2d169f4fc7470dfac91a4743a5369decbdca0934a777f98dcdbf7139af62966",
+            "snippet_rt_hash": "405:3043"
           }
         }
       }
@@ -184,7 +186,8 @@
             "command": "ql-broker verify-install (Windows OS-087 baseline)",
             "positive_passed": true,
             "negative_passed": true,
-            "snippet_sha256": "300c55eb09a1f828858704640ef5a4dec82a34ccb442da46699acbcf39503acc"
+            "snippet_sha256": "300c55eb09a1f828858704640ef5a4dec82a34ccb442da46699acbcf39503acc",
+            "snippet_rt_hash": "395:60139"
           }
         },
         "static_link": {
@@ -268,7 +271,7 @@
           "snippets": {
             "deps": "pac.at: dep lookupfp { path: \"../auto-lookup/src/front/components\" }",
             "imports": "use lookupfp.fp_lookup_panel: FpLookupPanel",
-            "mount": "FpLookupPanel { query_text: .q, lookup_state: .state, items: .entries, on_submit: .DoLookup }",
+            "mount": "FpLookupPanel { query_text: .q, shown_query: .sq, source: \"en-zh\", lookup_state: .state, status_message: .msg, resource_version: .rv, items: .entries, copied_hint: \"\", show_close: false, on_query_edit: .EditQ, on_submit_lookup: .DoLookup, on_select_source: .PickSrc, on_copy_text: .CopyEntry, on_close: .ClosePanel }",
             "backend_call": "Host callback executes lookup or supplies sample data",
             "checklist": "1) Pin lookupfp alias; 2) Guard stale responses with generation id; 3) Reset on close."
           },
@@ -277,7 +280,8 @@
             "command": "python3 tests/studio_guides.py --case matrix",
             "positive_passed": true,
             "negative_passed": true,
-            "snippet_sha256": "2db4a0332ce47d341b9544ecf119537682813f5c3957927664995af7f5c68165"
+            "snippet_sha256": "81f16d994193d0568fc45618c20a3fee1887e40d8fa4f41dce45e595b08968fb",
+            "snippet_rt_hash": "570:7827"
           }
         }
       }
@@ -359,7 +363,7 @@
           ],
           "errors": "ape.resource (out-of-range int/enum) | ape.permission",
           "snippets": {
-            "deps": "plugin.atom: schema = \"ape.plugin/v2\", point = \"ui.settings/v1\"",
+            "deps": "plugin.atom: schema = \"ape.plugin/v2\", contributes = [{ point = \"ui.settings/v1\" }]",
             "imports": "Host derive_settings_form + validate_and_persist_setting",
             "mount": "Auto-derived by host Settings panel",
             "backend_call": "PluginStorage key settings.<key> (<= 64 KiB)",
@@ -422,12 +426,12 @@
             "Classified as rust_source_dep (not prebuilt_static or auto_module).",
             "Requires initializing persistent task store and cleanly dropping handles on shutdown."
           ],
-          "errors": "InstallError::{SignatureInvalid, HashMismatch, Conflict}",
+          "errors": "InstallError { code: Code::{InvalidArgument, UnknownId, InvalidSchema, StateChanged, IdempotencyConflict, ProfileBusy, ProviderFailed}, message, detail }",
           "snippets": {
             "deps": "Cargo.toml: auto-man-install = { version = \"0.1.0\", path = \"../auto-man/crates/auto-man-install\" }",
-            "imports": "use auto_man_install::{Catalog, Inventory, Planner};",
+            "imports": "use auto_man_install::contract::{Catalog, Inventory, PlanRequest}; use auto_man_install::service::InstallService;",
             "mount": "UI-free Rust host crate",
-            "backend_call": "Planner::plan(&catalog, &inventory)?",
+            "backend_call": "install_service.plan(&plan_req)?",
             "checklist": "1) Pin exact crate version; 2) Initialize & drop persistent task store cleanly."
           }
         },
@@ -463,7 +467,7 @@
           ],
           "errors": "ape.compatibility | ape.permission",
           "snippets": {
-            "deps": "plugin.atom: schema = \"ape.plugin/v2\", host = \"automan\", point = \"tool.command/v1\"",
+            "deps": "plugin.atom: schema = \"ape.plugin/v2\", host = \"automan\", contributes = [{ point = \"tool.command/v1\" }]",
             "imports": "auto_ape::host_sdk::ApeHostSdk",
             "mount": "AutoMan CLI extension point",
             "backend_call": "auto ape test / auto ape dev",
@@ -578,7 +582,7 @@
           ],
           "errors": "ape.permission | ape.compatibility | ape.budget | ape.cancelled",
           "snippets": {
-            "deps": "plugin.atom: schema = \"ape.plugin/v2\", point = \"editor.syntax/v1\", permissions = [\"editor.read\"]",
+            "deps": "plugin.atom: schema = \"ape.plugin/v2\", contributes = [{ point = \"editor.syntax/v1\" }], permissions = [\"editor.read\"]",
             "imports": "auto-ape --host autoedit authorize <root> <plugin_id>",
             "mount": "PackageStore::for_host(root, \"autoedit\") atomic catalog swap",
             "backend_call": "Provider::highlight_with_cancel(input, &cancel_flag)",
@@ -589,7 +593,8 @@
             "command": "python3 tests/studio_guides.py --case examples",
             "positive_passed": true,
             "negative_passed": true,
-            "snippet_sha256": "2217fea84ac6055443aacec277442278b07902cc140b769899dfead5c518cb9a"
+            "snippet_sha256": "a7d27f8636c008ea63c673dcb74414600c013bd7ca0bb61d26213ade2f4a7a8c",
+            "snippet_rt_hash": "385:48804"
           }
         },
         "ui_brick": {

@@ -299,10 +299,10 @@ pub type GuidesLoadResult = {
 }
 
 fn impl_contains_unsafe_guide_content(raw str) bool {
-    if raw.contains("/home/") || raw.contains("/Users/") || raw.contains("C:\\") || raw.contains("D:/") || raw.contains("file://") {
+    if raw.contains("/home/") || raw.contains("/Users/") || raw.contains("/tmp/") || raw.contains("file://") {
         return true
     }
-    if raw.contains("Bearer ") || raw.contains("ghp_") || raw.contains("AKIA") || raw.contains("sk-") {
+    if raw.contains("Bearer ") || raw.contains("password=") || raw.contains("api_key=") || raw.contains("ghp_") {
         return true
     }
     return false
@@ -408,23 +408,27 @@ fn impl_load_guides(expected_version str) GuidesLoadResult {
         }
     }
     let g_len int = json.len(guides_raw)
-    var gi int = 0
-    while gi < g_len {
-        let g_item str = json.get_at(guides_raw, gi)
-        let g_modes str = json.get(g_item, "modes")
-        if json.type_of(g_item) != "object" || json.type_of(json.get(g_item, "capability_key")) != "string" || json.type_of(g_modes) != "object" || json.type_of(json.get(g_modes, "service")) != "object" || json.type_of(json.get(g_modes, "static_link")) != "object" || json.type_of(json.get(g_modes, "dynamic_link")) != "object" || json.type_of(json.get(g_modes, "ape")) != "object" || json.type_of(json.get(g_modes, "ui_brick")) != "object" {
-            return GuidesLoadResult {
-                ok: false,
-                status: "corrupted",
-                error_code: "GUIDES_SCHEMA_INVALID",
-                error_message: "Guide entry missing required capability_key or 5 access modes.",
-                version: "",
-                raw_json: ""
-            }
+    if g_len == 0 {
+        return GuidesLoadResult {
+            ok: false,
+            status: "corrupted",
+            error_code: "GUIDES_SCHEMA_INVALID",
+            error_message: "Guides list is empty.",
+            version: "",
+            raw_json: ""
         }
-        gi = gi + 1
     }
     let actual_ver str = impl_unquote(ver_raw)
+    if expected_version != "" && actual_ver != expected_version {
+        return GuidesLoadResult {
+            ok: false,
+            status: "version_mismatch",
+            error_code: "GUIDES_VERSION_MISMATCH",
+            error_message: "Guides version " + actual_ver + " does not match expected " + expected_version + ".",
+            version: actual_ver,
+            raw_json: ""
+        }
+    }
     return GuidesLoadResult {
         ok: true,
         status: "ok",

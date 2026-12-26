@@ -642,8 +642,71 @@ store StudioStore {
                 .guide_runnable = false
                 .guide_verdict = "unavailable"
             } else {
-                .guide_status = "ok"
-                .raw_guides_json = gres.raw_json
+                let raw_low str = gres.raw_json.lower()
+                if raw_low.contains("/home/") || raw_low.contains("/users/") || raw_low.contains("/root/") || raw_low.contains("/tmp/") || raw_low.contains("c:\\") || raw_low.contains("c:/") || raw_low.contains("d:\\") || raw_low.contains("d:/") || raw_low.contains("file://") || raw_low.contains("bearer ") || raw_low.contains("ghp_") || raw_low.contains("akia") || raw_low.contains("sk-") || raw_low.contains("password=") || raw_low.contains("password:") || raw_low.contains("passwd=") || raw_low.contains("passwd:") || raw_low.contains("api_key=") || raw_low.contains("api_key:") || raw_low.contains("secret_key=") || raw_low.contains("secret_key:") || raw_low.contains("private_key=") || raw_low.contains("private_key:") || raw_low.contains("\"cred\":") {
+                    .guide_status = "rejected"
+                    .guide_error = "GUIDES_PRIVACY_REJECTED: Unsafe local host path or credential token detected."
+                    .raw_guides_json = ""
+                    .guide_runnable = false
+                    .guide_verdict = "unavailable"
+                } else {
+                    var g_err str = ""
+                    let guides_raw str = json.get(gres.raw_json, "guides")
+                    let g_len int = json.len(guides_raw)
+                    var gi int = 0
+                    while gi < g_len && g_err == "" {
+                        let g_raw str = json.get_at(guides_raw, gi)
+                        let modes_raw str = json.get(g_raw, "modes")
+                        if json.type_of(g_raw) != "object" || json.type_of(json.get(g_raw, "capability_key")) != "string" || json.type_of(modes_raw) != "object" {
+                            g_err = "GUIDES_SCHEMA_INVALID: Guide entry missing capability_key or modes."
+                        } else {
+                            let mode_names = ["service", "static_link", "dynamic_link", "ape", "ui_brick"]
+                            for mname in mode_names {
+                                if g_err == "" {
+                                    let m_raw str = json.get(modes_raw, mname)
+                                    let sn_raw str = json.get(m_raw, "snippets")
+                                    let vd_raw str = json.get(m_raw, "verdict")
+                                    if json.type_of(m_raw) != "object" || json.type_of(sn_raw) != "object" || json.type_of(vd_raw) != "string" {
+                                        g_err = "GUIDES_SCHEMA_INVALID: Mode " + mname + " missing snippets or verdict."
+                                    } else if vd_raw == "\"verified\"" {
+                                        let ev_raw str = json.get(m_raw, "evidence")
+                                        if json.type_of(ev_raw) != "object" || json.type_of(json.get(ev_raw, "version")) != "string" || json.type_of(json.get(ev_raw, "snippet_sha256")) != "string" || json.type_of(json.get(ev_raw, "snippet_rt_hash")) != "string" {
+                                            g_err = "GUIDES_SCHEMA_INVALID: Verified mode " + mname + " missing evidence fields."
+                                        } else {
+                                            let m_obj = json.parse(m_raw)
+                                            let s_text str = ("" + m_obj.snippets.deps) + "\n" + ("" + m_obj.snippets.imports) + "\n" + ("" + m_obj.snippets.mount) + "\n" + ("" + m_obj.snippets.backend_call) + "\n" + ("" + m_obj.snippets.checklist)
+                                            var h int = 5381
+                                            let probes = ["\n", " ", ".", "/", ":", "_", "-", "(", ")", "\"", "a", "e", "i", "o", "r", "s", "t", "0", "1", "2"]
+                                            for p in probes {
+                                                h = (h * 33 + s_text.split(p).len()) % 65521
+                                            }
+                                            for ln in s_text.split("\n") {
+                                                h = (h * 31 + ln.len() + 1) % 65521
+                                            }
+                                            let sn_len int = s_text.len()
+                                            let actual_rt str = f"${sn_len}:${h}"
+                                            let exp_rt str = "" + m_obj.evidence.snippet_rt_hash
+                                            if actual_rt != exp_rt {
+                                                g_err = "GUIDES_DIGEST_MISMATCH: Snippet runtime digest mismatch."
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        gi = gi + 1
+                    }
+                    if g_err != "" {
+                        .guide_status = "corrupted"
+                        .guide_error = g_err
+                        .raw_guides_json = ""
+                        .guide_runnable = false
+                        .guide_verdict = "unavailable"
+                    } else {
+                        .guide_status = "ok"
+                        .raw_guides_json = gres.raw_json
+                    }
+                }
             }
         }
 

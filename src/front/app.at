@@ -236,7 +236,10 @@ widget App {
         .ToggleLayout -> { StudioStore.ToggleNarrow() }
         .KeyNext -> { StudioStore.FocusNext() }
         .KeyPrev -> { StudioStore.FocusPrev() }
-        .KeyEnter -> { StudioStore.OpenFocused() }
+        .KeyEnter -> {
+            StudioStore.OpenFocused()
+            StudioStore.SetGuideMode(.store.active_guide_mode)
+        }
         .KeyBack -> { StudioStore.BackToGallery() }
         .HandlePick(k) -> {
             StudioStore.SelectCapability(k)
@@ -248,8 +251,15 @@ widget App {
             StudioStore.SetGuideMode(.store.active_guide_mode)
         }
         .HandleCategory(c) -> { StudioStore.SetCategory(c) }
-        .HandleReload -> { StudioStore.LoadCatalog(.store.expected_version) }
-        .HandleLoadVersion(ver) -> { StudioStore.LoadCatalog(ver) }
+        .HandleReload -> {
+            StudioStore.LoadCatalog(.store.expected_version)
+            StudioStore.LoadGuides(.store.expected_version)
+            StudioStore.SetGuideMode(.store.active_guide_mode)
+        }
+        .HandleLoadVersion(ver) -> {
+            StudioStore.LoadCatalog(ver)
+            StudioStore.SetGuideMode(.store.active_guide_mode)
+        }
         .HandleTab(t) -> {
             StudioStore.SetDetailTab(t)
             if t == "guides" {

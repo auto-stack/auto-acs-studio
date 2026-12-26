@@ -36,9 +36,33 @@ CREDENTIAL_PATTERNS = (
 )
 
 
+RT_PROBES = ("\n", " ", ".", "/", ":", "_", "-", "(", ")", "\"", "a", "e", "i", "o", "r", "s", "t", "0", "1", "2")
+
+
 def compute_snippet_sha256(snippets: dict[str, Any]) -> str:
     canonical = json.dumps(snippets, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def compute_snippet_rt_hash(snippets: dict[str, Any]) -> str:
+    """Deterministic fast runtime checksum mirrored verbatim in `src/front/store.at`."""
+    s = (
+        str(snippets.get("deps", ""))
+        + "\n"
+        + str(snippets.get("imports", ""))
+        + "\n"
+        + str(snippets.get("mount", ""))
+        + "\n"
+        + str(snippets.get("backend_call", ""))
+        + "\n"
+        + str(snippets.get("checklist", ""))
+    )
+    h = 5381
+    for p in RT_PROBES:
+        h = (h * 33 + len(s.split(p))) % 65521
+    for ln in s.split("\n"):
+        h = (h * 31 + len(ln) + 1) % 65521
+    return f"{len(s)}:{h}"
 
 
 def scan_privacy_and_paths(obj: Any, path: str = "$") -> list[str]:
@@ -91,6 +115,10 @@ def evaluate_entry_eligibility(
     actual_sha = compute_snippet_sha256(entry.get("snippets") or {})
     if not expected_sha or expected_sha != actual_sha:
         reasons.append("snippet_digest_mismatch")
+    expected_rt = ev.get("snippet_rt_hash", "")
+    actual_rt = compute_snippet_rt_hash(entry.get("snippets") or {})
+    if not expected_rt or expected_rt != actual_rt:
+        reasons.append("snippet_rt_hash_mismatch")
 
     if not ev.get("positive_passed") or not ev.get("negative_passed"):
         reasons.append("missing_positive_or_negative_evidence")
@@ -169,6 +197,10 @@ def validate_guides_document(doc: dict[str, Any], catalog_keys: list[str] | None
                 act = compute_snippet_sha256(entry.get("snippets") or {})
                 if exp != act:
                     errors.append(f"{ckey}.{m}: snippet_sha256 mismatch ({exp} != {act})")
+                exp_rt = ev.get("snippet_rt_hash", "")
+                act_rt = compute_snippet_rt_hash(entry.get("snippets") or {})
+                if exp_rt != act_rt:
+                    errors.append(f"{ckey}.{m}: snippet_rt_hash mismatch ({exp_rt} != {act_rt})")
                 if ev.get("version") != ver:
                     errors.append(f"{ckey}.{m}: evidence version mismatch ({ev.get('version')} != {ver})")
 
@@ -185,6 +217,7 @@ def stamp_guides_file(path: Path) -> None:
         for entry in (g.get("modes") or {}).values():
             if isinstance(entry.get("evidence"), dict) and isinstance(entry.get("snippets"), dict):
                 entry["evidence"]["snippet_sha256"] = compute_snippet_sha256(entry["snippets"])
+                entry["evidence"]["snippet_rt_hash"] = compute_snippet_rt_hash(entry["snippets"])
     path.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 

@@ -269,24 +269,57 @@ class TestGuidesOfflineAndPrivacy(unittest.TestCase):
             p1.write_text(json.dumps(bad_path_doc), encoding="utf-8")
 
             bad_cred_doc = copy.deepcopy(gdoc)
-            bad_cred_doc["guides"][0]["modes"]["service"]["snippets"]["backend_call"] = "Authorization: Bearer supersecret12345"
+            bad_cred_doc["guides"][0]["modes"]["service"]["snippets"]["backend_call"] = "password=supersecret"
             self.assertTrue(verify_guides.scan_privacy_and_paths(bad_cred_doc))
             p2 = td_p / "bad_cred.json"
             p2.write_text(json.dumps(bad_cred_doc), encoding="utf-8")
 
+            p3 = td_p / "tampered.json"
+            p3.write_text(json.dumps(tampered), encoding="utf-8")
+
+            missing_ev = copy.deepcopy(gdoc)
+            del missing_ev["guides"][0]["modes"]["service"]["evidence"]
+            p4 = td_p / "missing_ev.json"
+            p4.write_text(json.dumps(missing_ev), encoding="utf-8")
+
             wl = get_wayland()
-            for label, bad_p in [("local_path", p1), ("credential", p2)]:
+            for label, bad_p, exp_code in [
+                ("local_path", str(p1), "GUIDES_PRIVACY_REJECTED"),
+                ("password_cred", str(p2), "GUIDES_PRIVACY_REJECTED"),
+                ("tampered_digest", str(p3), "GUIDES_DIGEST_MISMATCH"),
+                ("missing_evidence", str(p4), "GUIDES_SCHEMA_INVALID"),
+                ("traversal", str(REPO_ROOT / "resources/guides/../guides/guides-catalog.json"), "GUIDES_PATH_INVALID"),
+            ]:
                 with self.subTest(case=label):
                     _, _, _, ev = wl.run_window(
                         app_root=REPO_ROOT,
-                        env_extra={"ACS_STUDIO_GUIDES_PATH": str(bad_p)},
+                        env_extra={"ACS_STUDIO_GUIDES_PATH": bad_p},
                         hold_ms=2500,
                         min_frames=2,
                     )
                     st = parse_state_map(ev)
-                    self.assertEqual(st["st_guide_status"], "rejected")
-                    self.assertIn("GUIDES_PRIVACY_REJECTED", st["st_guide_error"])
+                    self.assertNotEqual(st["st_guide_status"], "ok")
+                    self.assertIn(exp_code, st["st_guide_error"])
                     self.assertIs(st["st_guide_runnable"], False)
+
+    def test_v03d_keyboard_enter_refreshes_guide_content(self):
+        wl = get_wayland()
+        _, _, _, ev = wl.run_window(
+            app_root=REPO_ROOT,
+            script=(
+                "2:send:0:HandlePick:downloads,"
+                "3:send:0:HandleTab:guides,"
+                "4:send:0:KeyBack,"
+                "5:send:0:KeyNext,"
+                "6:send:0:KeyEnter"
+            ),
+            hold_ms=3500,
+            min_frames=2,
+        )
+        st = parse_state_map(ev)
+        self.assertEqual(st["st_selected_key"], "file-reveal")
+        self.assertEqual(st["st_guide_contract"], "autoos.file-reveal/1")
+        self.assertIs(st["st_guide_runnable"], False)
 
 
 CASE_MAP = {
