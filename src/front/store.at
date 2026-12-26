@@ -1,6 +1,6 @@
 // src/front/store.at — Shared ACS Studio directory, filter, detail, and navigation model (PLAN-001 T-02).
 
-use back.api: acs_load_catalog, acs_load_guides, acs_verify_brick_locks, acs_sample_download_tasks
+use back.api: acs_load_catalog, acs_load_guides, acs_verify_brick_locks, acs_sample_download_bundle
 use bricks.registry: brick_dep_name, brick_capability_key, brick_kind, default_slot_for_brick, check_slot_compatibility
 use bricks.layout: serialize_layout_json, summarize_layout_order, summarize_bindings
 
@@ -86,7 +86,10 @@ store StudioStore {
         var brick_next_gen int = 1
         var brick_selected_id str = ""
         var brick_state_mode str = "compact"
-        var brick_download_tasks = []
+        var brick_tasks_compact = []
+        var brick_tasks_busy = []
+        var brick_tasks_failed = []
+        var brick_tasks_readonly = []
         var brick_active_subs int = 0
         var brick_stale_dropped int = 0
         var brick_total_callbacks int = 0
@@ -137,7 +140,8 @@ store StudioStore {
         ComposerConfirmDelete,
         ComposerUndo,
         ComposerClosePreview,
-        HandleBrickEvent(str)
+        HandleBrickEvent(str),
+        HandleRealBrickCallback(str)
     }
 
     on {
@@ -877,7 +881,11 @@ store StudioStore {
                 .brick_lock_error = ""
                 .brick_verified_packages = lres.verified_packages
                 .brick_verified_exports = lres.verified_exports
-                .brick_download_tasks = acs_sample_download_tasks(.brick_state_mode).wait
+                let bundle = acs_sample_download_bundle().wait
+                .brick_tasks_compact = bundle.compact
+                .brick_tasks_busy = bundle.busy
+                .brick_tasks_failed = bundle.failed
+                .brick_tasks_readonly = bundle.readonly
             }
         }
 
@@ -1031,7 +1039,6 @@ store StudioStore {
                 .brick_layout_error = rejected_reason
             } else {
                 .brick_state_mode = mode
-                .brick_download_tasks = acs_sample_download_tasks(mode).wait
                 var updated = []
                 for inst in .brick_instances {
                     if ("" + inst.instance_id) == .brick_selected_id {
@@ -1406,6 +1413,73 @@ store StudioStore {
                     } else {
                         .brick_stale_dropped = .brick_stale_dropped + 1
                     }
+                }
+            }
+        }
+
+        .HandleRealBrickCallback(spec) -> {
+            // Live forwarded callback from real Fp* Brick: "brick_id|kind|payload"
+            let parts = spec.split("|")
+            if parts.len() >= 3 {
+                let want_brick str = "" + parts[0]
+                let ekind str = "" + parts[1]
+                let epayload str = "" + parts[2]
+                var target_id str = ""
+                for inst in .brick_instances {
+                    if ("" + inst.instance_id) == .brick_selected_id && ("" + inst.brick_id) == want_brick {
+                        target_id = "" + inst.instance_id
+                    }
+                }
+                if target_id == "" {
+                    for inst in .brick_instances {
+                        if target_id == "" && ("" + inst.brick_id) == want_brick {
+                            target_id = "" + inst.instance_id
+                        }
+                    }
+                }
+                if target_id != "" {
+                    var updated = []
+                    for inst in .brick_instances {
+                        if ("" + inst.instance_id) == target_id {
+                            var next_sel str = "" + inst.selected_task_id
+                            var next_q str = "" + inst.lookup_query
+                            var next_src str = "" + inst.lookup_source
+                            var next_copy str = "" + inst.copied_hint
+                            if ekind == "select" { next_sel = epayload }
+                            if ekind == "query_edit" || ekind == "lookup_submit" { next_q = epayload }
+                            if ekind == "lookup_source" { next_src = epayload }
+                            if ekind == "lookup_copy" { next_copy = "Simulated copy: " + epayload }
+                            updated.push({
+                                instance_id: inst.instance_id,
+                                sub_gen: inst.sub_gen,
+                                capability_key: inst.capability_key,
+                                brick_id: inst.brick_id,
+                                dep_name: inst.dep_name,
+                                kind: inst.kind,
+                                state_mode: inst.state_mode,
+                                slot: inst.slot,
+                                event_count: inst.event_count + 1,
+                                last_event: ekind + ":" + epayload,
+                                selected_task_id: next_sel,
+                                lookup_query: next_q,
+                                lookup_source: next_src,
+                                copied_hint: next_copy,
+                                bindings: inst.bindings
+                            })
+                        } else {
+                            updated.push(inst)
+                        }
+                    }
+                    .brick_instances = updated
+                    .brick_total_callbacks = .brick_total_callbacks + 1
+                    var evs str = ""
+                    for it in .brick_instances {
+                        if evs != "" { evs = evs + "," }
+                        evs = evs + ("" + it.instance_id) + ":" + f"${it.event_count}"
+                    }
+                    .brick_instance_events = evs
+                } else {
+                    .brick_stale_dropped = .brick_stale_dropped + 1
                 }
             }
         }

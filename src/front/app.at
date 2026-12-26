@@ -51,7 +51,16 @@ widget App {
         HandleComposerConfirmDelete,
         HandleComposerUndo,
         HandleComposerClose,
-        HandleBrickEvent(str)
+        HandleBrickEvent(str),
+        HandleRealDlSubmit,
+        HandleRealDlSelect(str),
+        HandleRealDlAction(str),
+        HandleRealDlRetry,
+        HandleRealLkQuery(str),
+        HandleRealLkSubmit(str),
+        HandleRealLkSource(str),
+        HandleRealLkCopy(str),
+        HandleRealLkClose
     }
 
     model {
@@ -152,7 +161,10 @@ widget App {
                                 layout_error: .store.brick_layout_error,
                                 delete_warning: .store.brick_delete_warning,
                                 undo_depth: .store.brick_undo_stack.len(),
-                                download_tasks: .store.brick_download_tasks,
+                                tasks_compact: .store.brick_tasks_compact,
+                                tasks_busy: .store.brick_tasks_busy,
+                                tasks_failed: .store.brick_tasks_failed,
+                                tasks_readonly: .store.brick_tasks_readonly,
                                 narrow_mode: .store.narrow_mode,
                                 on_add_brick: .HandleComposerAdd,
                                 on_select_instance: .HandleComposerSelect,
@@ -166,7 +178,15 @@ widget App {
                                 on_confirm_delete: .HandleComposerConfirmDelete,
                                 on_undo: .HandleComposerUndo,
                                 on_close_preview: .HandleComposerClose,
-                                on_brick_event: .HandleBrickEvent
+                                on_submit: .HandleRealDlSubmit,
+                                on_select: .HandleRealDlSelect,
+                                on_action: .HandleRealDlAction,
+                                on_retry_connect: .HandleRealDlRetry,
+                                on_query_edit: .HandleRealLkQuery,
+                                on_submit_lookup: .HandleRealLkSubmit,
+                                on_select_source: .HandleRealLkSource,
+                                on_copy_text: .HandleRealLkCopy,
+                                on_close: .HandleRealLkClose
                             }
                         }
                     } else {
@@ -280,7 +300,10 @@ widget App {
                                 layout_error: .store.brick_layout_error,
                                 delete_warning: .store.brick_delete_warning,
                                 undo_depth: .store.brick_undo_stack.len(),
-                                download_tasks: .store.brick_download_tasks,
+                                tasks_compact: .store.brick_tasks_compact,
+                                tasks_busy: .store.brick_tasks_busy,
+                                tasks_failed: .store.brick_tasks_failed,
+                                tasks_readonly: .store.brick_tasks_readonly,
                                 narrow_mode: .store.narrow_mode,
                                 on_add_brick: .HandleComposerAdd,
                                 on_select_instance: .HandleComposerSelect,
@@ -294,7 +317,15 @@ widget App {
                                 on_confirm_delete: .HandleComposerConfirmDelete,
                                 on_undo: .HandleComposerUndo,
                                 on_close_preview: .HandleComposerClose,
-                                on_brick_event: .HandleBrickEvent
+                                on_submit: .HandleRealDlSubmit,
+                                on_select: .HandleRealDlSelect,
+                                on_action: .HandleRealDlAction,
+                                on_retry_connect: .HandleRealDlRetry,
+                                on_query_edit: .HandleRealLkQuery,
+                                on_submit_lookup: .HandleRealLkSubmit,
+                                on_select_source: .HandleRealLkSource,
+                                on_copy_text: .HandleRealLkCopy,
+                                on_close: .HandleRealLkClose
                             }
                         }
                     }
@@ -369,5 +400,14 @@ widget App {
         .HandleComposerUndo -> { StudioStore.ComposerUndo() }
         .HandleComposerClose -> { StudioStore.ComposerClosePreview() }
         .HandleBrickEvent(pkt) -> { StudioStore.HandleBrickEvent(pkt) }
+        .HandleRealDlSubmit -> { StudioStore.HandleRealBrickCallback("FpDownloadButton|submit|download") }
+        .HandleRealDlSelect(tid) -> { StudioStore.HandleRealBrickCallback("FpDownloadList|select|" + tid) }
+        .HandleRealDlAction(act) -> { StudioStore.HandleRealBrickCallback("FpDownloadList|action|" + act) }
+        .HandleRealDlRetry -> { StudioStore.HandleRealBrickCallback("FpDownloadList|retry|reconnect") }
+        .HandleRealLkQuery(q) -> { StudioStore.HandleRealBrickCallback("FpLookupPanel|query_edit|" + q) }
+        .HandleRealLkSubmit(q) -> { StudioStore.HandleRealBrickCallback("FpLookupPanel|lookup_submit|" + q) }
+        .HandleRealLkSource(src) -> { StudioStore.HandleRealBrickCallback("FpLookupPanel|lookup_source|" + src) }
+        .HandleRealLkCopy(txt) -> { StudioStore.HandleRealBrickCallback("FpLookupPanel|lookup_copy|" + txt) }
+        .HandleRealLkClose -> { StudioStore.HandleRealBrickCallback("FpLookupPanel|lookup_close|close") }
     }
 }

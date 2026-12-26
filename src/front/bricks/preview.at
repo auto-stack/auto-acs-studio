@@ -1,161 +1,23 @@
-// src/front/bricks/preview.at — Real Fp* Brick same-window mount & sample callbacks (PLAN-003 T-01/T-02).
+// src/front/bricks/preview.at — Preview state & banner formatting helpers (PLAN-003 T-02).
 //
-// Mounts real components from BOTH locked packages in the same AutoUI window:
-//   - downloadsfp (pkg: fpack@0.1.0, ns: downloads): FpDownloadButton, FpDownloadProgress, FpDownloadList
-//   - lookupfp    (pkg: fpack@0.1.0, ns: lookup):    FpLookupPanel
-// All callbacks route strictly to isolated sample instance state (zero network / business writes).
+// Mount widgets live in `src/front/components/brick_preview.at` so both ACE and `gen-vue`
+// emit compiled `BrickInstanceView.vue` and `BrickPreviewBanner.vue` components.
 
-use downloadsfp.fp_download_button: FpDownloadButton
-use downloadsfp.fp_download_progress: FpDownloadProgress
-use downloadsfp.fp_download_list: FpDownloadList
-use lookupfp.fp_lookup_panel: FpLookupPanel
-use bricks.registry: brick_display_name, brick_provenance, brick_variant_label
-use bricks.samples: sample_button_label, sample_button_disabled, sample_progress_state, sample_progress_pct, sample_progress_indeterminate, sample_progress_bytes, sample_progress_speed, sample_lookup_state, sample_lookup_status, sample_lookup_items
-use stylekit.styles: caption_text
-
-style sim_banner = "w-full flex flex-row flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg border border-warning/40 bg-warning/10"
-style brick_card = "w-full flex flex-col gap-2.5 p-3.5 rounded-xl border border-border bg-card text-card-foreground"
-style brick_card_selected = "w-full flex flex-col gap-2.5 p-3.5 rounded-xl border border-primary bg-card text-card-foreground"
-style brick_header = "w-full flex flex-row flex-wrap items-center justify-between gap-2"
-style brick_badge = "px-2 py-0.5 rounded-full text-xs font-medium bg-secondary text-secondary-foreground"
-style sim_badge = "px-2 py-0.5 rounded-full text-xs font-semibold bg-warning/20 text-warning"
-style schematic_box = "w-full p-3 rounded-lg border border-dashed border-border bg-muted/40 flex flex-col gap-1"
-style lock_err_box = "w-full p-3 rounded-lg border border-destructive/40 bg-destructive/10 flex flex-col gap-1"
-
-widget BrickInstanceView (instance_id: str, sub_gen: int, brick_id: str, state_mode: str, slot: str, event_count: int, last_event: str, selected_task_id: str, lookup_query: str, lookup_source: str, copied_hint: str, bindings: str, is_selected: bool, download_tasks: List, on_select_instance: msg, on_brick_event: msg) {
-    msg {
-        FocusMe,
-        DlButtonSubmit,
-        DlListSelect(str),
-        DlListAction(str),
-        DlListRetry,
-        LkQueryEdit(str),
-        LkSubmit(str),
-        LkSource(str),
-        LkCopy(str),
-        LkClose
-    }
-
-    view {
-        col (style: if .is_selected { brick_card_selected } else { brick_card }) {
-            row (style: brick_header) {
-                button (onclick: .FocusMe, style: "border-0 bg-transparent p-0 text-left cursor-pointer") {
-                    col (style: "flex flex-col gap-0.5") {
-                        text (text: .instance_id + " · " + brick_display_name(.brick_id), style: "text-sm font-semibold text-foreground") {}
-                        text (text: brick_provenance(.brick_id), style: caption_text) {}
-                    }
-                }
-                row (style: "flex flex-row flex-wrap items-center gap-1.5") {
-                    text "模拟 · Simulated" (style: sim_badge) {}
-                    text (text: "slot:" + .slot, style: brick_badge) {}
-                    text (text: brick_variant_label(.brick_id, .state_mode), style: brick_badge) {}
-                    text (text: "gen:" + .sub_gen + " · ev:" + .event_count, style: brick_badge) {}
-                }
-            }
-
-            if .brick_id == "FpDownloadButton" {
-                row (style: "w-full flex flex-row items-center gap-3 py-1") {
-                    FpDownloadButton {
-                        label: sample_button_label(.state_mode, .event_count),
-                        disabled: sample_button_disabled(.state_mode),
-                        on_submit: .DlButtonSubmit
-                    }
-                    text (text: "Last sample event: " + .last_event, style: caption_text) {}
-                }
-            }
-
-            if .brick_id == "FpDownloadProgress" {
-                col (style: "w-full py-1") {
-                    FpDownloadProgress {
-                        state: sample_progress_state(.state_mode),
-                        progress_pct: sample_progress_pct(.state_mode, .event_count),
-                        indeterminate: sample_progress_indeterminate(.state_mode),
-                        bytes_label: sample_progress_bytes(.state_mode),
-                        speed_label: sample_progress_speed(.state_mode)
-                    }
-                }
-            }
-
-            if .brick_id == "FpDownloadList" {
-                col (style: "w-full py-1") {
-                    FpDownloadList {
-                        items: .download_tasks,
-                        selected_id: .selected_task_id,
-                        loading: .state_mode == "busy",
-                        error_msg: if .state_mode == "failed" { "Simulated daemon disconnected (offline sample)" } else { "" },
-                        empty_msg: "No simulated download tasks (empty state)",
-                        compact: .state_mode != "full",
-                        show_source: true,
-                        on_select: .DlListSelect,
-                        on_action: .DlListAction,
-                        on_retry_connect: .DlListRetry
-                    }
-                }
-            }
-
-            if .brick_id == "FpLookupPanel" {
-                col (style: "w-full min-h-[200px] border border-border/60 rounded-lg overflow-hidden") {
-                    FpLookupPanel {
-                        query_text: .lookup_query,
-                        shown_query: .lookup_query,
-                        source: .lookup_source,
-                        lookup_state: sample_lookup_state(.state_mode),
-                        status_message: sample_lookup_status(.state_mode, .lookup_query),
-                        resource_version: "0.6.0-rc1 (Simulated)",
-                        items: sample_lookup_items(.state_mode, .lookup_source, .lookup_query),
-                        copied_hint: .copied_hint,
-                        show_close: true,
-                        on_query_edit: .LkQueryEdit,
-                        on_submit_lookup: .LkSubmit,
-                        on_select_source: .LkSource,
-                        on_copy_text: .LkCopy,
-                        on_close: .LkClose
-                    }
-                }
-            }
-
-            if .brick_id == "notifications.banner.schematic" {
-                col (style: schematic_box) {
-                    text "Schematic Placeholder Only (NOT a real mounted Brick)" (style: "text-xs font-semibold text-foreground") {}
-                    text "notifications exports no UI Brick in v0.6; shown explicitly as schematic." (style: caption_text) {}
-                }
-            }
-
-            if .bindings != "" {
-                text (text: "Bindings: " + .bindings, style: caption_text) {}
-            }
-        }
-    }
-
-    on {
-        .FocusMe -> { emit .on_select_instance(.instance_id) }
-        .DlButtonSubmit -> { emit .on_brick_event(.instance_id + "@" + .sub_gen + "|submit|download") }
-        .DlListSelect(tid) -> { emit .on_brick_event(.instance_id + "@" + .sub_gen + "|select|" + tid) }
-        .DlListAction(act) -> { emit .on_brick_event(.instance_id + "@" + .sub_gen + "|action|" + act) }
-        .DlListRetry -> { emit .on_brick_event(.instance_id + "@" + .sub_gen + "|retry|reconnect") }
-        .LkQueryEdit(q) -> { emit .on_brick_event(.instance_id + "@" + .sub_gen + "|query_edit|" + q) }
-        .LkSubmit(q) -> { emit .on_brick_event(.instance_id + "@" + .sub_gen + "|lookup_submit|" + q) }
-        .LkSource(src) -> { emit .on_brick_event(.instance_id + "@" + .sub_gen + "|lookup_source|" + src) }
-        .LkCopy(txt) -> { emit .on_brick_event(.instance_id + "@" + .sub_gen + "|lookup_copy|" + txt) }
-        .LkClose -> { emit .on_brick_event(.instance_id + "@" + .sub_gen + "|lookup_close|close") }
-    }
+pub fn preview_banner_text() str {
+    return "模拟模式 · Simulated Brick Preview (Sample Callbacks Only — Zero Network / Business Writes)"
 }
 
-widget BrickPreviewBanner (lock_status: str, lock_error: str, verified_packages: str, active_subscriptions: int, stale_dropped: int) {
-    view {
-        col (style: "w-full flex flex-col gap-2") {
-            row (style: sim_banner) {
-                text "模拟模式 · Simulated Brick Preview (Sample Callbacks Only — Zero Network / Business Writes)" (style: "text-xs font-semibold text-warning") {}
-                text (text: "subs:" + .active_subscriptions + " · stale_dropped:" + .stale_dropped, style: brick_badge) {}
-            }
-            if .lock_status != "ok" {
-                col (style: lock_err_box) {
-                    text (text: "Brick Package Verification Failed: " + .lock_status, style: "text-xs font-semibold text-destructive") {}
-                    text (text: .lock_error, style: "text-xs text-destructive") {}
-                }
-            } else {
-                text (text: "Verified Real Packages: " + .verified_packages, style: caption_text) {}
-            }
-        }
+pub fn preview_list_error_msg(state_mode str) str {
+    if state_mode == "failed" {
+        return "Simulated daemon disconnected (offline sample)"
     }
+    return ""
+}
+
+pub fn preview_list_empty_msg() str {
+    return "No simulated download tasks (empty state)"
+}
+
+pub fn preview_resource_version() str {
+    return "0.6.0-rc1 (Simulated)"
 }

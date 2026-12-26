@@ -640,17 +640,57 @@ fn impl_verify_brick_locks() BrickLockResult {
         }
 
         let exp_len int = json.len(exps_raw)
+        if exp_len == 0 {
+            return BrickLockResult {
+                ok: false,
+                status: "corrupted",
+                error_code: "BRICK_LOCK_SCHEMA_INVALID",
+                error_message: "Locked package " + dep_name + " declares zero exports.",
+                verified_packages: "",
+                verified_exports: "",
+                raw_json: ""
+            }
+        }
         var ei int = 0
         while ei < exp_len {
             let e_raw str = json.get_at(exps_raw, ei)
             let sym str = impl_unquote(json.get(e_raw, "symbol"))
             let efile str = impl_unquote(json.get(e_raw, "file"))
-            if !File.exists(rel_path + "/" + efile) {
+            if sym == "" || efile == "" || impl_has_traversal(efile) || !efile.ends_with(".at") {
                 return BrickLockResult {
                     ok: false,
                     status: "missing",
                     error_code: "BRICK_EXPORT_MISSING",
-                    error_message: "Locked export source missing: " + rel_path + "/" + efile,
+                    error_message: "Invalid or empty export entry in package " + dep_name + ".",
+                    verified_packages: "",
+                    verified_exports: "",
+                    raw_json: ""
+                }
+            }
+            let epath str = rel_path + "/" + efile
+            if !File.exists(epath) {
+                return BrickLockResult {
+                    ok: false,
+                    status: "missing",
+                    error_code: "BRICK_EXPORT_MISSING",
+                    error_message: "Locked export source missing: " + epath,
+                    verified_packages: "",
+                    verified_exports: "",
+                    raw_json: ""
+                }
+            }
+            var esrc str = ""
+            try {
+                esrc = File.read_text(epath)
+            } catch {
+                esrc = ""
+            }
+            if !esrc.contains("widget " + sym) {
+                return BrickLockResult {
+                    ok: false,
+                    status: "missing",
+                    error_code: "BRICK_EXPORT_MISSING",
+                    error_message: "Locked export file " + epath + " does not declare widget " + sym + ".",
                     verified_packages: "",
                     verified_exports: "",
                     raw_json: ""
@@ -877,4 +917,25 @@ fn impl_sample_download_tasks(preset str) []FpTaskView {
 #[api(method = "POST", path = "/api/acs/sample-download-tasks")]
 pub fn acs_sample_download_tasks(preset str) []FpTaskView {
     return impl_sample_download_tasks(preset)
+}
+
+pub type SampleTasksBundle = {
+    compact: []FpTaskView
+    busy: []FpTaskView
+    failed: []FpTaskView
+    readonly: []FpTaskView
+}
+
+fn impl_sample_download_bundle() SampleTasksBundle {
+    return SampleTasksBundle {
+        compact: impl_sample_download_tasks("compact"),
+        busy: impl_sample_download_tasks("busy"),
+        failed: impl_sample_download_tasks("failed"),
+        readonly: impl_sample_download_tasks("readonly")
+    }
+}
+
+#[api(method = "POST", path = "/api/acs/sample-download-bundle")]
+pub fn acs_sample_download_bundle() SampleTasksBundle {
+    return impl_sample_download_bundle()
 }
