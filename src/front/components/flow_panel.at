@@ -1,0 +1,75 @@
+// src/front/components/flow_panel.at — Event & field wiring, simulated runner & draft exchange UI (PLAN-004 T-01..T-03).
+//
+// Placed under `src/front/components/` so `gen-vue` emits `FlowPanel.vue` cleanly.
+// Uses exact AutoUI `on_<snake>` <-> `PascalCase` forwarding (zero dead `emit` handlers).
+
+use stylekit.styles: caption_text
+
+style flow_card = "w-full flex flex-col gap-2.5 p-3.5 rounded-xl border border-border bg-card text-card-foreground"
+style flow_btn_row = "w-full flex flex-row flex-wrap items-center gap-1.5"
+style flow_btn = "px-2.5 py-1 rounded-md text-xs font-medium border border-border bg-background text-foreground hover:bg-accent cursor-pointer"
+style flow_btn_primary = "px-2.5 py-1 rounded-md text-xs font-medium bg-primary text-primary-foreground cursor-pointer"
+style flow_badge = "px-2 py-0.5 rounded-full text-xs font-medium bg-secondary text-secondary-foreground"
+style flow_err_box = "w-full px-3 py-2 rounded-lg border border-destructive/40 bg-destructive/10 text-xs text-destructive"
+style flow_ok_box = "w-full px-3 py-2 rounded-lg border border-primary/30 bg-primary/10 text-xs text-foreground"
+style flow_warn_box = "w-full px-3 py-2 rounded-lg border border-warning/40 bg-warning/10 text-xs text-warning"
+
+widget FlowPanel (flow_template_id: str, flow_nodes_summary: str, flow_edges_summary: str, flow_runnable: bool, flow_error_code: str, flow_error_endpoint: str, flow_error_msg: str, sim_status: str, sim_run_id: str, sim_steps_executed: int, sim_stopped_reason: str, sim_provider_notice: str, draft_status: str, draft_error: str, draft_repair_needed: bool, on_load_template: msg, on_run_sim: msg, on_clear_flow: msg) {
+    msg {
+        LoadTemplate(str),
+        RunSim,
+        ClearFlow
+    }
+
+    view {
+        col (style: flow_card) {
+            row (style: "w-full flex flex-row flex-wrap items-center justify-between gap-2") {
+                text "3. Event Wiring, Simulated Run & Draft Exchange (PLAN-004 · acs.studio.draft/1)" (style: "text-xs font-semibold text-foreground") {}
+                row (style: "flex flex-row items-center gap-1.5") {
+                    text (text: "template:" + .flow_template_id, style: flow_badge) {}
+                    text (text: if .flow_runnable { "runnable:yes" } else { "runnable:blocked" }, style: flow_badge) {}
+                    text (text: "sim:" + .sim_status, style: flow_badge) {}
+                }
+            }
+
+            row (style: flow_btn_row) {
+                button "截图 → 剪贴板 → 笔记 → 通知" (onclick: .LoadTemplate("screenshot_to_notify"), style: flow_btn) {}
+                button "快查 → 笔记" (onclick: .LoadTemplate("lookup_to_notes"), style: flow_btn) {}
+                button "下载 → 文件定位" (onclick: .LoadTemplate("download_to_reveal"), style: flow_btn) {}
+                button "Run Simulated Flow" (onclick: .RunSim, style: flow_btn_primary) {}
+                button "Clear Flow" (onclick: .ClearFlow, style: flow_btn) {}
+            }
+
+            if .flow_nodes_summary != "" {
+                text (text: "Nodes: " + .flow_nodes_summary, style: caption_text) {}
+            }
+            if .flow_edges_summary != "" {
+                text (text: "Edges: " + .flow_edges_summary, style: caption_text) {}
+            }
+
+            if .flow_error_code != "" {
+                text (text: .flow_error_code + " [" + .flow_error_endpoint + "]: " + .flow_error_msg, style: flow_err_box) {}
+            }
+
+            if .draft_repair_needed {
+                text "Draft loaded in repair mode: missing sample contract or incompatible node — simulation disabled until repaired." (style: flow_warn_box) {}
+            }
+
+            if .draft_error != "" {
+                text (text: "Draft Error: " + .draft_error, style: flow_err_box) {}
+            }
+
+            if .sim_run_id != "" {
+                col (style: flow_ok_box) {
+                    text (text: "Run " + .sim_run_id + " · status=" + .sim_status + " · steps=" + .sim_steps_executed, style: "text-xs font-semibold text-foreground") {}
+                    if .sim_stopped_reason != "" {
+                        text (text: "Stopped: " + .sim_stopped_reason, style: "text-xs text-warning") {}
+                    }
+                    if .sim_provider_notice != "" {
+                        text (text: .sim_provider_notice, style: caption_text) {}
+                    }
+                }
+            }
+        }
+    }
+}

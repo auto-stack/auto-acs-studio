@@ -5,6 +5,7 @@
 // using AutoUI `on_<snake>` <-> `PascalCase` prop forwarding.
 
 use components.brick_preview: BrickInstanceView, BrickPreviewBanner
+use components.flow_panel: FlowPanel
 use stylekit.styles: caption_text
 
 style toolbar_card = "w-full flex flex-col gap-2 p-3 rounded-xl border border-border bg-card"
@@ -17,7 +18,7 @@ style slot_title = "text-xs font-semibold text-muted-foreground"
 style warn_box = "w-full flex flex-row flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg border border-warning/40 bg-warning/10"
 style err_box = "w-full px-3 py-2 rounded-lg border border-destructive/40 bg-destructive/10 text-xs text-destructive"
 
-widget ComposerPage (lock_status: str, lock_error: str, verified_packages: str, instances: List, selected_instance_id: str, selected_state_mode: str, active_subscriptions: int, stale_dropped: int, layout_error: str, delete_warning: str, undo_depth: int, tasks_compact: List, tasks_busy: List, tasks_failed: List, tasks_readonly: List, narrow_mode: bool, on_add_brick: msg, on_select_instance: msg, on_focus_next: msg, on_focus_prev: msg, on_set_state: msg, on_move_slot: msg, on_move_up: msg, on_move_down: msg, on_request_delete: msg, on_confirm_delete: msg, on_undo: msg, on_close_preview: msg, on_submit: msg, on_select: msg, on_action: msg, on_retry_connect: msg, on_query_edit: msg, on_submit_lookup: msg, on_select_source: msg, on_copy_text: msg, on_close: msg) {
+widget ComposerPage (lock_status: str, lock_error: str, verified_packages: str, instances: List, selected_instance_id: str, selected_state_mode: str, active_subscriptions: int, stale_dropped: int, layout_error: str, delete_warning: str, undo_depth: int, tasks_compact: List, tasks_busy: List, tasks_failed: List, tasks_readonly: List, narrow_mode: bool, flow_template_id: str, flow_nodes_summary: str, flow_edges_summary: str, flow_runnable: bool, flow_error_code: str, flow_error_endpoint: str, flow_error_msg: str, sim_status: str, sim_run_id: str, sim_steps_executed: int, sim_stopped_reason: str, sim_provider_notice: str, draft_status: str, draft_error: str, draft_repair_needed: bool, on_add_brick: msg, on_select_instance: msg, on_focus_next: msg, on_focus_prev: msg, on_set_state: msg, on_move_slot: msg, on_move_up: msg, on_move_down: msg, on_request_delete: msg, on_confirm_delete: msg, on_undo: msg, on_close_preview: msg, on_submit: msg, on_select: msg, on_action: msg, on_retry_connect: msg, on_query_edit: msg, on_submit_lookup: msg, on_select_source: msg, on_copy_text: msg, on_close: msg, on_load_template: msg, on_run_sim: msg, on_clear_flow: msg) {
     msg {
         AddBrick(str),
         SelectInstance(str),
@@ -39,7 +40,10 @@ widget ComposerPage (lock_status: str, lock_error: str, verified_packages: str, 
         SubmitLookup(str),
         SelectSource(str),
         CopyText(str),
-        Close
+        Close,
+        LoadTemplate(str),
+        RunSim,
+        ClearFlow
     }
 
     view {
@@ -98,6 +102,27 @@ widget ComposerPage (lock_status: str, lock_error: str, verified_packages: str, 
                         text (text: .delete_warning, style: "text-xs text-warning") {}
                         button "Confirm Delete" (onclick: .ConfirmDelete, style: danger_btn) {}
                     }
+                }
+
+                FlowPanel {
+                    flow_template_id: .flow_template_id,
+                    flow_nodes_summary: .flow_nodes_summary,
+                    flow_edges_summary: .flow_edges_summary,
+                    flow_runnable: .flow_runnable,
+                    flow_error_code: .flow_error_code,
+                    flow_error_endpoint: .flow_error_endpoint,
+                    flow_error_msg: .flow_error_msg,
+                    sim_status: .sim_status,
+                    sim_run_id: .sim_run_id,
+                    sim_steps_executed: .sim_steps_executed,
+                    sim_stopped_reason: .sim_stopped_reason,
+                    sim_provider_notice: .sim_provider_notice,
+                    draft_status: .draft_status,
+                    draft_error: .draft_error,
+                    draft_repair_needed: .draft_repair_needed,
+                    on_load_template: .LoadTemplate,
+                    on_run_sim: .RunSim,
+                    on_clear_flow: .ClearFlow
                 }
 
                 if .instances.len() == 0 {

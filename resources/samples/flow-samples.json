@@ -1,0 +1,255 @@
+{
+  "schema": "acs.samples/1",
+  "catalog_version": "0.6.0-rc1",
+  "sample_contract_id": "acs.samples/1@0.6.0-rc1",
+  "templates": [
+    {
+      "id": "screenshot_to_notify",
+      "title": "截图 → 剪贴板 → 笔记 → 通知",
+      "description": "Capture sample region image, stage in simulated clipboard, save as note attachment, and send status+ref only to notification.",
+      "required_permissions": [
+        "screenshots.capture",
+        "clipboard.write",
+        "notes.write",
+        "notifications.post"
+      ],
+      "nodes": [
+        {
+          "node_id": "n1",
+          "capability_key": "screenshots",
+          "operation": "capture_region",
+          "interface_version": "1.0",
+          "ui_mode": "service_headless",
+          "instance_id": "",
+          "required_permission": "screenshots.capture",
+          "output_field": "image_attachment",
+          "output_type": "image_attachment",
+          "output_scope": "capture.image",
+          "output_source": "screenshot.sample",
+          "output_nullable": false,
+          "output_max_bytes": 184320,
+          "output_ttl_sec": 300
+        },
+        {
+          "node_id": "n2",
+          "capability_key": "clipboard",
+          "operation": "write_image",
+          "interface_version": "1.0",
+          "ui_mode": "service_headless",
+          "instance_id": "",
+          "required_permission": "clipboard.write",
+          "input_field": "image_attachment",
+          "input_type": "image_attachment",
+          "input_scope": "capture.image",
+          "input_source": "screenshot.sample",
+          "input_nullable": false,
+          "input_max_bytes": 1048576,
+          "output_field": "staged_image_ref",
+          "output_type": "image_attachment",
+          "output_scope": "notes.attachment",
+          "output_source": "clipboard.sample",
+          "output_nullable": false,
+          "output_max_bytes": 184320,
+          "output_ttl_sec": 300
+        },
+        {
+          "node_id": "n3",
+          "capability_key": "notes",
+          "operation": "create_with_attachment",
+          "interface_version": "1.0",
+          "ui_mode": "service_headless",
+          "instance_id": "",
+          "required_permission": "notes.write",
+          "input_field": "attachment_ref",
+          "input_type": "image_attachment",
+          "input_scope": "notes.attachment",
+          "input_source": "clipboard.sample",
+          "input_nullable": false,
+          "input_max_bytes": 1048576,
+          "output_field": "note_status_ref",
+          "output_type": "status_ref",
+          "output_scope": "notification.status",
+          "output_source": "notes.sample",
+          "output_nullable": false,
+          "output_max_bytes": 256,
+          "output_ttl_sec": 600
+        },
+        {
+          "node_id": "n4",
+          "capability_key": "notifications",
+          "operation": "post_summary",
+          "interface_version": "1.0",
+          "ui_mode": "service_headless",
+          "instance_id": "",
+          "required_permission": "notifications.post",
+          "input_field": "status_ref",
+          "input_type": "status_ref",
+          "input_scope": "notification.status",
+          "input_source": "notes.sample",
+          "input_nullable": false,
+          "input_max_bytes": 512
+        }
+      ],
+      "edges": [
+        {
+          "edge_id": "e1",
+          "from_node": "n1",
+          "from_field": "image_attachment",
+          "to_node": "n2",
+          "to_field": "image_attachment",
+          "field_type": "image_attachment",
+          "nullable": false,
+          "max_bytes": 184320,
+          "source_attr": "screenshot.sample",
+          "scope": "capture.image",
+          "ttl_sec": 300,
+          "expected_version": "1.0"
+        },
+        {
+          "edge_id": "e2",
+          "from_node": "n2",
+          "from_field": "staged_image_ref",
+          "to_node": "n3",
+          "to_field": "attachment_ref",
+          "field_type": "image_attachment",
+          "nullable": false,
+          "max_bytes": 184320,
+          "source_attr": "clipboard.sample",
+          "scope": "notes.attachment",
+          "ttl_sec": 300,
+          "expected_version": "1.0"
+        },
+        {
+          "edge_id": "e3",
+          "from_node": "n3",
+          "from_field": "note_status_ref",
+          "to_node": "n4",
+          "to_field": "status_ref",
+          "field_type": "status_ref",
+          "nullable": false,
+          "max_bytes": 128,
+          "source_attr": "notes.sample",
+          "scope": "notification.status",
+          "ttl_sec": 600,
+          "expected_version": "1.0"
+        }
+      ]
+    },
+    {
+      "id": "lookup_to_notes",
+      "title": "快查 → 笔记",
+      "description": "Lookup selected term with explicit gloss, source attribution, and target notebook; never creates a note on not_found or denied.",
+      "required_permissions": [
+        "lookup.read",
+        "notes.write"
+      ],
+      "nodes": [
+        {
+          "node_id": "n1",
+          "capability_key": "quick-lookup",
+          "operation": "lookup_term",
+          "interface_version": "1.0",
+          "ui_mode": "brick",
+          "instance_id": "inst-lookup",
+          "required_permission": "lookup.read",
+          "output_field": "gloss_entry",
+          "output_type": "text",
+          "output_scope": "notes.body",
+          "output_source": "lookup.en_zh",
+          "output_nullable": false,
+          "output_max_bytes": 1024,
+          "output_ttl_sec": 600
+        },
+        {
+          "node_id": "n2",
+          "capability_key": "notes",
+          "operation": "create_from_gloss",
+          "interface_version": "1.0",
+          "ui_mode": "service_headless",
+          "instance_id": "",
+          "required_permission": "notes.write",
+          "input_field": "gloss_body",
+          "input_type": "text",
+          "input_scope": "notes.body",
+          "input_source": "lookup.en_zh",
+          "input_nullable": false,
+          "input_max_bytes": 4096
+        }
+      ],
+      "edges": [
+        {
+          "edge_id": "e1",
+          "from_node": "n1",
+          "from_field": "gloss_entry",
+          "to_node": "n2",
+          "to_field": "gloss_body",
+          "field_type": "text",
+          "nullable": false,
+          "max_bytes": 512,
+          "source_attr": "lookup.en_zh",
+          "scope": "notes.body",
+          "ttl_sec": 600,
+          "expected_version": "1.0"
+        }
+      ]
+    },
+    {
+      "id": "download_to_reveal",
+      "title": "下载 → 文件定位",
+      "description": "Submit sample download and hand valid non-expired sample file reference to File Reveal on completion.",
+      "required_permissions": [
+        "downloads.write",
+        "files.reveal"
+      ],
+      "nodes": [
+        {
+          "node_id": "n1",
+          "capability_key": "downloads",
+          "operation": "submit_download",
+          "interface_version": "1.0",
+          "ui_mode": "brick",
+          "instance_id": "inst-dl",
+          "required_permission": "downloads.write",
+          "output_field": "completed_file_ref",
+          "output_type": "file_ref",
+          "output_scope": "files.reveal",
+          "output_source": "downloads.completed",
+          "output_nullable": false,
+          "output_max_bytes": 256,
+          "output_ttl_sec": 600
+        },
+        {
+          "node_id": "n2",
+          "capability_key": "file-reveal",
+          "operation": "reveal_file",
+          "interface_version": "1.0",
+          "ui_mode": "service_headless",
+          "instance_id": "",
+          "required_permission": "files.reveal",
+          "input_field": "target_file_ref",
+          "input_type": "file_ref",
+          "input_scope": "files.reveal",
+          "input_source": "downloads.completed",
+          "input_nullable": false,
+          "input_max_bytes": 512
+        }
+      ],
+      "edges": [
+        {
+          "edge_id": "e1",
+          "from_node": "n1",
+          "from_field": "completed_file_ref",
+          "to_node": "n2",
+          "to_field": "target_file_ref",
+          "field_type": "file_ref",
+          "nullable": false,
+          "max_bytes": 128,
+          "source_attr": "downloads.completed",
+          "scope": "files.reveal",
+          "ttl_sec": 600,
+          "expected_version": "1.0"
+        }
+      ]
+    }
+  ]
+}

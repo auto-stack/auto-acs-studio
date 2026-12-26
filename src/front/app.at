@@ -60,7 +60,21 @@ widget App {
         HandleRealLkSubmit(str),
         HandleRealLkSource(str),
         HandleRealLkCopy(str),
-        HandleRealLkClose
+        HandleRealLkClose,
+        HandleFlowTemplate(str),
+        HandleFlowAddNode(str),
+        HandleFlowConnect(str),
+        HandleFlowDisconnect(str),
+        HandleFlowReconnect(str),
+        HandleFlowClear,
+        HandleFlowSimConfig(str),
+        HandleFlowRunSim,
+        HandleFlowRunSimKey(str),
+        HandleFlowLateCallback(str),
+        HandleDraftExport(str),
+        HandleDraftImport(str),
+        HandleDraftRepair,
+        HandleClearWorkspace
     }
 
     model {
@@ -166,6 +180,21 @@ widget App {
                                 tasks_failed: .store.brick_tasks_failed,
                                 tasks_readonly: .store.brick_tasks_readonly,
                                 narrow_mode: .store.narrow_mode,
+                                flow_template_id: .store.flow_template_id,
+                                flow_nodes_summary: .store.flow_nodes_summary,
+                                flow_edges_summary: .store.flow_edges_summary,
+                                flow_runnable: .store.flow_runnable,
+                                flow_error_code: .store.flow_error_code,
+                                flow_error_endpoint: .store.flow_error_endpoint,
+                                flow_error_msg: .store.flow_error_msg,
+                                sim_status: .store.sim_status,
+                                sim_run_id: .store.sim_run_id,
+                                sim_steps_executed: .store.sim_steps_executed,
+                                sim_stopped_reason: .store.sim_stopped_reason,
+                                sim_provider_notice: .store.sim_provider_notice,
+                                draft_status: .store.draft_status,
+                                draft_error: .store.draft_error,
+                                draft_repair_needed: .store.draft_repair_needed,
                                 on_add_brick: .HandleComposerAdd,
                                 on_select_instance: .HandleComposerSelect,
                                 on_focus_next: .HandleComposerNext,
@@ -186,7 +215,10 @@ widget App {
                                 on_submit_lookup: .HandleRealLkSubmit,
                                 on_select_source: .HandleRealLkSource,
                                 on_copy_text: .HandleRealLkCopy,
-                                on_close: .HandleRealLkClose
+                                on_close: .HandleRealLkClose,
+                                on_load_template: .HandleFlowTemplate,
+                                on_run_sim: .HandleFlowRunSim,
+                                on_clear_flow: .HandleFlowClear
                             }
                         }
                     } else {
@@ -305,6 +337,21 @@ widget App {
                                 tasks_failed: .store.brick_tasks_failed,
                                 tasks_readonly: .store.brick_tasks_readonly,
                                 narrow_mode: .store.narrow_mode,
+                                flow_template_id: .store.flow_template_id,
+                                flow_nodes_summary: .store.flow_nodes_summary,
+                                flow_edges_summary: .store.flow_edges_summary,
+                                flow_runnable: .store.flow_runnable,
+                                flow_error_code: .store.flow_error_code,
+                                flow_error_endpoint: .store.flow_error_endpoint,
+                                flow_error_msg: .store.flow_error_msg,
+                                sim_status: .store.sim_status,
+                                sim_run_id: .store.sim_run_id,
+                                sim_steps_executed: .store.sim_steps_executed,
+                                sim_stopped_reason: .store.sim_stopped_reason,
+                                sim_provider_notice: .store.sim_provider_notice,
+                                draft_status: .store.draft_status,
+                                draft_error: .store.draft_error,
+                                draft_repair_needed: .store.draft_repair_needed,
                                 on_add_brick: .HandleComposerAdd,
                                 on_select_instance: .HandleComposerSelect,
                                 on_focus_next: .HandleComposerNext,
@@ -325,7 +372,10 @@ widget App {
                                 on_submit_lookup: .HandleRealLkSubmit,
                                 on_select_source: .HandleRealLkSource,
                                 on_copy_text: .HandleRealLkCopy,
-                                on_close: .HandleRealLkClose
+                                on_close: .HandleRealLkClose,
+                                on_load_template: .HandleFlowTemplate,
+                                on_run_sim: .HandleFlowRunSim,
+                                on_clear_flow: .HandleFlowClear
                             }
                         }
                     }
@@ -337,6 +387,7 @@ widget App {
     on {
         .Init -> {
             StudioStore.LoadBrickLocks()
+            StudioStore.LoadFlowSamples()
             StudioStore.LoadCatalog("0.6.0-rc1")
             StudioStore.LoadGuides("0.6.0-rc1")
         }
@@ -409,5 +460,19 @@ widget App {
         .HandleRealLkSource(src) -> { StudioStore.HandleRealBrickCallback("FpLookupPanel|lookup_source|" + src) }
         .HandleRealLkCopy(txt) -> { StudioStore.HandleRealBrickCallback("FpLookupPanel|lookup_copy|" + txt) }
         .HandleRealLkClose -> { StudioStore.HandleRealBrickCallback("FpLookupPanel|lookup_close|close") }
+        .HandleFlowTemplate(tid) -> { StudioStore.FlowLoadTemplate(tid) }
+        .HandleFlowAddNode(s) -> { StudioStore.FlowAddNode(s) }
+        .HandleFlowConnect(s) -> { StudioStore.FlowConnect(s) }
+        .HandleFlowDisconnect(eid) -> { StudioStore.FlowDisconnect(eid) }
+        .HandleFlowReconnect(s) -> { StudioStore.FlowReconnect(s) }
+        .HandleFlowClear -> { StudioStore.FlowClear() }
+        .HandleFlowSimConfig(cfg) -> { StudioStore.FlowSetSimConfig(cfg) }
+        .HandleFlowRunSim -> { StudioStore.FlowRunSim("") }
+        .HandleFlowRunSimKey(k) -> { StudioStore.FlowRunSim(k) }
+        .HandleFlowLateCallback(p) -> { StudioStore.FlowSimLateCallback(p) }
+        .HandleDraftExport(p) -> { StudioStore.DraftExport(p) }
+        .HandleDraftImport(p) -> { StudioStore.DraftImport(p) }
+        .HandleDraftRepair -> { StudioStore.DraftRepairSampleContract() }
+        .HandleClearWorkspace -> { StudioStore.ClearAllWorkspace() }
     }
 }

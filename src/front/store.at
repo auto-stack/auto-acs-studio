@@ -1,8 +1,11 @@
 // src/front/store.at — Shared ACS Studio directory, filter, detail, and navigation model (PLAN-001 T-02).
 
-use back.api: acs_load_catalog, acs_load_guides, acs_verify_brick_locks, acs_sample_download_bundle
+use back.api: acs_load_catalog, acs_load_guides, acs_verify_brick_locks, acs_sample_download_bundle, acs_load_flow_samples, acs_export_draft, acs_import_draft
 use bricks.registry: brick_dep_name, brick_capability_key, brick_kind, default_slot_for_brick, check_slot_compatibility
 use bricks.layout: serialize_layout_json, summarize_layout_order, summarize_bindings
+use flows.graph: validate_flow_graph, summarize_flow_edges, summarize_flow_nodes
+use flows.simulator: simulate_flow_run
+use flows.draft: serialize_draft_json
 
 store StudioStore {
     model {
@@ -102,6 +105,53 @@ store StudioStore {
         var brick_bindings_summary str = ""
         var brick_layout_json str = ""
         var brick_instance_events str = ""
+
+        // PLAN-004 (ACS-18B): Event wiring, simulated flow runner & acs.studio.draft/1 exchange
+        var flow_samples_status str = "idle"
+        var flow_bundled_contract_id str = ""
+        var flow_sample_contract_id str = ""
+        var raw_flow_samples_json str = ""
+        var flow_template_id str = ""
+        var flow_nodes = []
+        var flow_edges = []
+        var flow_nodes_summary str = ""
+        var flow_edges_summary str = ""
+        var flow_runnable bool = false
+        var flow_error_code str = ""
+        var flow_error_endpoint str = ""
+        var flow_error_msg str = ""
+
+        var sim_fault str = ""
+        var sim_lookup_query str = "capability"
+        var sim_lookup_source str = "en-zh@0.6.0-rc1"
+        var sim_lookup_target str = "sample://notebooks/study"
+        var sim_run_seq int = 0
+        var sim_run_count int = 0
+        var sim_run_id str = ""
+        var sim_active_run_id str = ""
+        var sim_last_idem_key str = ""
+        var sim_duplicate_ignored int = 0
+        var sim_stale_dropped int = 0
+        var sim_status str = "idle"
+        var sim_steps_executed int = 0
+        var sim_notes_created int = 0
+        var sim_notifications_sent int = 0
+        var sim_reveal_triggered int = 0
+        var sim_write_submits int = 0
+        var sim_auto_retries int = 0
+        var sim_stopped_reason str = ""
+        var sim_notif_payload str = ""
+        var sim_note_attachment str = ""
+        var sim_note_source_attr str = ""
+        var sim_note_target_nb str = ""
+        var sim_provider_notice str = ""
+        var sim_trace_json str = ""
+        var real_side_effects int = 0
+
+        var draft_status str = "idle"
+        var draft_error str = ""
+        var draft_repair_needed bool = false
+        var draft_last_json str = ""
     }
 
     msg Msg {
@@ -141,7 +191,21 @@ store StudioStore {
         ComposerUndo,
         ComposerClosePreview,
         HandleBrickEvent(str),
-        HandleRealBrickCallback(str)
+        HandleRealBrickCallback(str),
+        LoadFlowSamples,
+        FlowLoadTemplate(str),
+        FlowAddNode(str),
+        FlowConnect(str),
+        FlowDisconnect(str),
+        FlowReconnect(str),
+        FlowClear,
+        FlowSetSimConfig(str),
+        FlowRunSim(str),
+        FlowSimLateCallback(str),
+        DraftExport(str),
+        DraftImport(str),
+        DraftRepairSampleContract,
+        ClearAllWorkspace
     }
 
     on {
@@ -698,50 +762,66 @@ store StudioStore {
                     .guide_verdict = "unavailable"
                 } else {
                     var g_err str = ""
-                    let guides_raw str = json.get(gres.raw_json, "guides")
-                    let g_len int = json.len(guides_raw)
-                    var gi int = 0
-                    while gi < g_len && g_err == "" {
-                        let g_raw str = json.get_at(guides_raw, gi)
-                        let modes_raw str = json.get(g_raw, "modes")
-                        if json.type_of(g_raw) != "object" || json.type_of(json.get(g_raw, "capability_key")) != "string" || json.type_of(modes_raw) != "object" {
-                            g_err = "GUIDES_SCHEMA_INVALID: Guide entry missing capability_key or modes."
-                        } else {
-                            let mode_names = ["service", "static_link", "dynamic_link", "ape", "ui_brick"]
-                            for mname in mode_names {
-                                if g_err == "" {
-                                    let m_raw str = json.get(modes_raw, mname)
-                                    let sn_raw str = json.get(m_raw, "snippets")
-                                    let vd_raw str = json.get(m_raw, "verdict")
-                                    if json.type_of(m_raw) != "object" || json.type_of(sn_raw) != "object" || json.type_of(vd_raw) != "string" {
-                                        g_err = "GUIDES_SCHEMA_INVALID: Mode " + mname + " missing snippets or verdict."
-                                    } else if vd_raw == "\"verified\"" {
-                                        let ev_raw str = json.get(m_raw, "evidence")
-                                        if json.type_of(ev_raw) != "object" || json.type_of(json.get(ev_raw, "version")) != "string" || json.type_of(json.get(ev_raw, "snippet_sha256")) != "string" || json.type_of(json.get(ev_raw, "snippet_rt_hash")) != "string" {
-                                            g_err = "GUIDES_SCHEMA_INVALID: Verified mode " + mname + " missing evidence fields."
-                                        } else {
-                                            let m_obj = json.parse(m_raw)
-                                            let s_text str = ("" + m_obj.snippets.deps) + "\n" + ("" + m_obj.snippets.imports) + "\n" + ("" + m_obj.snippets.mount) + "\n" + ("" + m_obj.snippets.backend_call) + "\n" + ("" + m_obj.snippets.checklist)
-                                            var h int = 5381
-                                            let probes = ["\n", " ", ".", "/", ":", "_", "-", "(", ")", "\"", "a", "e", "i", "o", "r", "s", "t", "0", "1", "2"]
-                                            for p in probes {
-                                                h = (h * 33 + s_text.split(p).len()) % 65521
+                    var gdoc = nil
+                    try {
+                        gdoc = json.parse(gres.raw_json)
+                    } catch {
+                        g_err = "GUIDES_CORRUPTED: Failed to parse guides JSON."
+                    }
+                    if g_err == "" && gdoc != nil {
+                        for g in gdoc.guides {
+                            if g_err == "" {
+                                var mlist = []
+                                try {
+                                    let ck str = "" + g.capability_key
+                                    if ck == "" { g_err = "GUIDES_SCHEMA_INVALID: Empty capability_key." }
+                                    mlist = [g.modes.service, g.modes.static_link, g.modes.dynamic_link, g.modes.ape, g.modes.ui_brick]
+                                } catch {
+                                    g_err = "GUIDES_SCHEMA_INVALID: Guide entry missing capability_key or modes."
+                                }
+                                for m in mlist {
+                                    if g_err == "" {
+                                        var vd str = ""
+                                        try {
+                                            vd = "" + m.verdict
+                                            let _chk str = "" + m.snippets.deps
+                                        } catch {
+                                            g_err = "GUIDES_SCHEMA_INVALID: Mode missing snippets or verdict."
+                                        }
+                                        if g_err == "" && vd == "verified" {
+                                            var s_text str = ""
+                                            var exp_rt str = ""
+                                            try {
+                                                let ev_ver str = "" + m.evidence.version
+                                                let ev_sha str = "" + m.evidence.snippet_sha256
+                                                exp_rt = "" + m.evidence.snippet_rt_hash
+                                                if ev_ver == "" || ev_sha == "" || exp_rt == "" {
+                                                    g_err = "GUIDES_SCHEMA_INVALID: Verified mode missing evidence fields."
+                                                }
+                                                s_text = ("" + m.snippets.deps) + "\n" + ("" + m.snippets.imports) + "\n" + ("" + m.snippets.mount) + "\n" + ("" + m.snippets.backend_call) + "\n" + ("" + m.snippets.checklist)
+                                            } catch {
+                                                g_err = "GUIDES_SCHEMA_INVALID: Verified mode missing evidence fields."
                                             }
-                                            for ln in s_text.split("\n") {
-                                                h = (h * 31 + ln.len() + 1) % 65521
-                                            }
-                                            let sn_len int = s_text.len()
-                                            let actual_rt str = f"${sn_len}:${h}"
-                                            let exp_rt str = "" + m_obj.evidence.snippet_rt_hash
-                                            if actual_rt != exp_rt {
-                                                g_err = "GUIDES_DIGEST_MISMATCH: Snippet runtime digest mismatch."
+                                            if g_err == "" {
+                                                var h int = 5381
+                                                let probes = ["\n", " ", ".", "/", ":", "_", "-", "(", ")", "\"", "a", "e", "i", "o", "r", "s", "t", "0", "1", "2"]
+                                                for p in probes {
+                                                    h = (h * 33 + s_text.split(p).len()) % 65521
+                                                }
+                                                for ln in s_text.split("\n") {
+                                                    h = (h * 31 + ln.len() + 1) % 65521
+                                                }
+                                                let sn_len int = s_text.len()
+                                                let actual_rt str = f"${sn_len}:${h}"
+                                                if actual_rt != exp_rt {
+                                                    g_err = "GUIDES_DIGEST_MISMATCH: Snippet runtime digest mismatch."
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
                         }
-                        gi = gi + 1
                     }
                     if g_err != "" {
                         .guide_status = "corrupted"
@@ -1482,6 +1562,595 @@ store StudioStore {
                     .brick_stale_dropped = .brick_stale_dropped + 1
                 }
             }
+        }
+
+        // ── PLAN-004 (ACS-18B) Handlers ──
+
+        .LoadFlowSamples -> {
+            let sres = acs_load_flow_samples().wait
+            if !sres.ok {
+                .flow_samples_status = sres.status
+                .flow_bundled_contract_id = ""
+                .raw_flow_samples_json = ""
+            } else {
+                .flow_samples_status = "ok"
+                .flow_bundled_contract_id = sres.contract_id
+                .flow_sample_contract_id = sres.contract_id
+                .raw_flow_samples_json = sres.raw_json
+            }
+        }
+
+        .FlowLoadTemplate(tpl_id) -> {
+            .draft_error = ""
+            .draft_repair_needed = false
+            .sim_status = "idle"
+            .sim_stopped_reason = ""
+            .sim_last_idem_key = ""
+            if .raw_flow_samples_json != "" {
+                let sdoc = json.parse(.raw_flow_samples_json)
+                for tpl in sdoc.templates {
+                    if ("" + tpl.id) == tpl_id {
+                        var nds = []
+                        for n in tpl.nodes {
+                            nds.push({
+                                node_id: "" + n.node_id,
+                                capability_key: "" + n.capability_key,
+                                operation: "" + n.operation,
+                                interface_version: "" + n.interface_version,
+                                ui_mode: "" + n.ui_mode,
+                                instance_id: "" + n.instance_id,
+                                required_permission: "" + n.required_permission
+                            })
+                        }
+                        var eds = []
+                        for e in tpl.edges {
+                            eds.push({
+                                edge_id: "" + e.edge_id,
+                                from_node: "" + e.from_node,
+                                from_field: "" + e.from_field,
+                                to_node: "" + e.to_node,
+                                to_field: "" + e.to_field,
+                                field_type: "" + e.field_type,
+                                nullable: e.nullable,
+                                max_bytes: e.max_bytes,
+                                source_attr: "" + e.source_attr,
+                                scope: "" + e.scope,
+                                ttl_sec: e.ttl_sec,
+                                expected_version: "" + e.expected_version
+                            })
+                        }
+                        .flow_template_id = tpl_id
+                        .flow_sample_contract_id = .flow_bundled_contract_id
+                        .flow_nodes = nds
+                        .flow_edges = eds
+                        .flow_nodes_summary = summarize_flow_nodes(nds)
+                        .flow_edges_summary = summarize_flow_edges(eds)
+                        let verr str = validate_flow_graph(nds, eds)
+                        if verr == "" {
+                            .flow_error_code = ""
+                            .flow_error_endpoint = ""
+                            .flow_error_msg = ""
+                            .flow_runnable = nds.len() > 0
+                        } else {
+                            let vp = verr.split("|")
+                            .flow_error_code = "" + vp[0]
+                            .flow_error_endpoint = if vp.len() > 1 { "" + vp[1] } else { "" }
+                            .flow_error_msg = if vp.len() > 2 { "" + vp[2] } else { verr }
+                            .flow_runnable = false
+                        }
+                        .draft_dirty = true
+                    }
+                }
+            }
+        }
+
+        .FlowAddNode(spec) -> {
+            // "node_id|cap|op|ver|ui_mode|instance_id|perm"
+            let p = spec.split("|")
+            if p.len() >= 7 {
+                .flow_nodes.push({
+                    node_id: "" + p[0],
+                    capability_key: "" + p[1],
+                    operation: "" + p[2],
+                    interface_version: "" + p[3],
+                    ui_mode: "" + p[4],
+                    instance_id: "" + p[5],
+                    required_permission: "" + p[6]
+                })
+                if .flow_sample_contract_id == "" {
+                    .flow_sample_contract_id = .flow_bundled_contract_id
+                }
+                .flow_nodes_summary = summarize_flow_nodes(.flow_nodes)
+                let verr str = validate_flow_graph(.flow_nodes, .flow_edges)
+                if verr == "" && !.draft_repair_needed {
+                    .flow_error_code = ""
+                    .flow_error_endpoint = ""
+                    .flow_error_msg = ""
+                    .flow_runnable = .flow_nodes.len() > 0
+                } else if verr != "" {
+                    let vp = verr.split("|")
+                    .flow_error_code = "" + vp[0]
+                    .flow_error_endpoint = if vp.len() > 1 { "" + vp[1] } else { "" }
+                    .flow_error_msg = if vp.len() > 2 { "" + vp[2] } else { verr }
+                    .flow_runnable = false
+                }
+                .draft_dirty = true
+            }
+        }
+
+        .FlowConnect(spec) -> {
+            // "edge_id|from_node|from_field|to_node|to_field|field_type|nullable|max_bytes|source_attr|scope|ttl_sec|expected_version"
+            let p = spec.split("|")
+            if p.len() >= 12 {
+                let nb bool = ("" + p[6]) == "true"
+                var mb int = 256
+                try { mb = json.parse("" + p[7]) } catch { mb = 256 }
+                var ttl int = 300
+                try { ttl = json.parse("" + p[10]) } catch { ttl = 300 }
+                .flow_edges.push({
+                    edge_id: "" + p[0],
+                    from_node: "" + p[1],
+                    from_field: "" + p[2],
+                    to_node: "" + p[3],
+                    to_field: "" + p[4],
+                    field_type: "" + p[5],
+                    nullable: nb,
+                    max_bytes: mb,
+                    source_attr: "" + p[8],
+                    scope: "" + p[9],
+                    ttl_sec: ttl,
+                    expected_version: "" + p[11]
+                })
+                .flow_edges_summary = summarize_flow_edges(.flow_edges)
+                let verr str = validate_flow_graph(.flow_nodes, .flow_edges)
+                if verr == "" && !.draft_repair_needed {
+                    .flow_error_code = ""
+                    .flow_error_endpoint = ""
+                    .flow_error_msg = ""
+                    .flow_runnable = .flow_nodes.len() > 0
+                } else if verr != "" {
+                    let vp = verr.split("|")
+                    .flow_error_code = "" + vp[0]
+                    .flow_error_endpoint = if vp.len() > 1 { "" + vp[1] } else { "" }
+                    .flow_error_msg = if vp.len() > 2 { "" + vp[2] } else { verr }
+                    .flow_runnable = false
+                }
+                .draft_dirty = true
+            }
+        }
+
+        .FlowDisconnect(edge_id) -> {
+            var kept = []
+            for e in .flow_edges {
+                if ("" + e.edge_id) != edge_id {
+                    kept.push(e)
+                }
+            }
+            .flow_edges = kept
+            .flow_edges_summary = summarize_flow_edges(kept)
+            let verr str = validate_flow_graph(.flow_nodes, kept)
+            if verr == "" && !.draft_repair_needed {
+                .flow_error_code = ""
+                .flow_error_endpoint = ""
+                .flow_error_msg = ""
+                .flow_runnable = .flow_nodes.len() > 0
+            } else if verr != "" {
+                let vp = verr.split("|")
+                .flow_error_code = "" + vp[0]
+                .flow_error_endpoint = if vp.len() > 1 { "" + vp[1] } else { "" }
+                .flow_error_msg = if vp.len() > 2 { "" + vp[2] } else { verr }
+                .flow_runnable = false
+            }
+        }
+
+        .FlowReconnect(spec) -> {
+            let p = spec.split("|")
+            if p.len() >= 12 {
+                let target_eid str = "" + p[0]
+                let nb bool = ("" + p[6]) == "true"
+                var mb int = 256
+                try { mb = json.parse("" + p[7]) } catch { mb = 256 }
+                var ttl int = 300
+                try { ttl = json.parse("" + p[10]) } catch { ttl = 300 }
+                var updated = []
+                var replaced bool = false
+                for e in .flow_edges {
+                    if ("" + e.edge_id) == target_eid {
+                        replaced = true
+                        updated.push({
+                            edge_id: target_eid,
+                            from_node: "" + p[1],
+                            from_field: "" + p[2],
+                            to_node: "" + p[3],
+                            to_field: "" + p[4],
+                            field_type: "" + p[5],
+                            nullable: nb,
+                            max_bytes: mb,
+                            source_attr: "" + p[8],
+                            scope: "" + p[9],
+                            ttl_sec: ttl,
+                            expected_version: "" + p[11]
+                        })
+                    } else {
+                        updated.push(e)
+                    }
+                }
+                if !replaced {
+                    updated.push({
+                        edge_id: target_eid,
+                        from_node: "" + p[1],
+                        from_field: "" + p[2],
+                        to_node: "" + p[3],
+                        to_field: "" + p[4],
+                        field_type: "" + p[5],
+                        nullable: nb,
+                        max_bytes: mb,
+                        source_attr: "" + p[8],
+                        scope: "" + p[9],
+                        ttl_sec: ttl,
+                        expected_version: "" + p[11]
+                    })
+                }
+                .flow_edges = updated
+                .flow_edges_summary = summarize_flow_edges(updated)
+                let verr str = validate_flow_graph(.flow_nodes, updated)
+                if verr == "" && !.draft_repair_needed {
+                    .flow_error_code = ""
+                    .flow_error_endpoint = ""
+                    .flow_error_msg = ""
+                    .flow_runnable = .flow_nodes.len() > 0
+                } else if verr != "" {
+                    let vp = verr.split("|")
+                    .flow_error_code = "" + vp[0]
+                    .flow_error_endpoint = if vp.len() > 1 { "" + vp[1] } else { "" }
+                    .flow_error_msg = if vp.len() > 2 { "" + vp[2] } else { verr }
+                    .flow_runnable = false
+                }
+            }
+        }
+
+        .FlowClear -> {
+            .flow_template_id = ""
+            .flow_nodes = []
+            .flow_edges = []
+            .flow_nodes_summary = ""
+            .flow_edges_summary = ""
+            .flow_runnable = false
+            .flow_error_code = ""
+            .flow_error_endpoint = ""
+            .flow_error_msg = ""
+            .draft_repair_needed = false
+            .sim_status = "idle"
+            .sim_run_id = ""
+            .sim_active_run_id = ""
+            .sim_last_idem_key = ""
+            .sim_steps_executed = 0
+            .sim_stopped_reason = ""
+            .sim_trace_json = ""
+        }
+
+        .FlowSetSimConfig(spec) -> {
+            // "fault|lookup_query|lookup_source|lookup_target"
+            let p = spec.split("|")
+            if p.len() >= 1 { .sim_fault = "" + p[0] }
+            if p.len() >= 2 && ("" + p[1]) != "" { .sim_lookup_query = "" + p[1] }
+            if p.len() >= 3 && ("" + p[2]) != "" { .sim_lookup_source = "" + p[2] }
+            if p.len() >= 4 && ("" + p[3]) != "" { .sim_lookup_target = "" + p[3] }
+        }
+
+        .FlowRunSim(idem_key) -> {
+            if !.flow_runnable || .flow_nodes.len() == 0 || .draft_repair_needed {
+                .sim_status = "blocked"
+                .sim_stopped_reason = "Flow validation or sample contract check failed; repair before running."
+            } else if idem_key != "" && idem_key == .sim_last_idem_key {
+                .sim_duplicate_ignored = .sim_duplicate_ignored + 1
+            } else {
+                .sim_last_idem_key = idem_key
+                let nseq int = .sim_run_seq + 1
+                .sim_run_seq = nseq
+                let rid str = f"run-${nseq}"
+                .sim_run_id = rid
+                .sim_active_run_id = rid
+                let trace_str str = simulate_flow_run(
+                    rid,
+                    .flow_template_id,
+                    .flow_nodes,
+                    .flow_edges,
+                    .sim_fault,
+                    .sim_lookup_query,
+                    .sim_lookup_source,
+                    .sim_lookup_target,
+                    .sel_local_installed
+                )
+                let tr = json.parse(trace_str)
+                .sim_trace_json = trace_str
+                .sim_status = "" + tr.status
+                .sim_steps_executed = tr.steps_executed
+                .sim_notes_created = tr.notes_created
+                .sim_notifications_sent = tr.notifications_sent
+                .sim_reveal_triggered = tr.reveal_triggered
+                .sim_write_submits = tr.write_submits
+                .sim_auto_retries = tr.auto_retries
+                .sim_stopped_reason = "" + tr.stopped_reason
+                .sim_notif_payload = "" + tr.notif_payload
+                .sim_note_attachment = "" + tr.note_attachment
+                .sim_note_source_attr = "" + tr.note_source_attr
+                .sim_note_target_nb = "" + tr.note_target_nb
+                .sim_provider_notice = "" + tr.provider_notice
+                .sim_run_count = .sim_run_count + 1
+                // Run completed or stopped: invalidate active run token so late callbacks drop
+                .sim_active_run_id = ""
+            }
+        }
+
+        .FlowSimLateCallback(pkt) -> {
+            let p = pkt.split("|")
+            if p.len() >= 2 {
+                let rid str = "" + p[0]
+                if rid != .sim_active_run_id || .sim_active_run_id == "" {
+                    .sim_stale_dropped = .sim_stale_dropped + 1
+                }
+            }
+        }
+
+        .DraftExport(path) -> {
+            .draft_error = ""
+            let ljson str = serialize_layout_json(.brick_instances)
+            let djson str = serialize_draft_json(
+                .catalog_version,
+                .selected_platform,
+                .selected_host,
+                .flow_sample_contract_id,
+                ljson,
+                .brick_instances.len(),
+                .flow_nodes,
+                .flow_edges
+            )
+            let eres = acs_export_draft(path, djson).wait
+            if !eres.ok {
+                .draft_status = eres.status
+                .draft_error = eres.error_code + ": " + eres.error_message
+            } else {
+                .draft_status = "exported"
+                .draft_last_json = eres.raw_json
+            }
+        }
+
+        .DraftImport(path) -> {
+            .draft_error = ""
+            let ires = acs_import_draft(path).wait
+            if !ires.ok {
+                .draft_status = ires.status
+                .draft_error = ires.error_code + ": " + ires.error_message
+            } else {
+                let raw str = ires.raw_json
+                let raw_low str = raw.lower()
+                // Case-insensitive secondary security check + nesting depth check (<= 8)
+                if raw_low.contains("password:") || raw_low.contains("password=") || raw_low.contains("passwd=") || raw_low.contains("api_key:") || raw_low.contains("api_key=") || raw_low.contains("secret_key") || raw_low.contains("private_key") || raw_low.contains("bearer ") || raw_low.contains("ghp_") || raw_low.contains("akia") || raw_low.contains("sk-") || raw_low.contains("\"grants\"") || raw_low.contains("\"granted_tokens\"") || raw_low.contains("\"access_token\"") || raw_low.contains("\"cred\"") || raw_low.contains("/home/") || raw_low.contains("/users/") || raw_low.contains("/root/") || raw_low.contains("/tmp/") || raw_low.contains("c:\\") || raw_low.contains("c:/") || raw_low.contains("d:\\") || raw_low.contains("d:/") || raw_low.contains("file://") || raw_low.contains("<script") || raw_low.contains("eval(") || raw_low.contains("__import__") || raw_low.contains("#!/bin/") {
+                    .draft_status = "rejected"
+                    .draft_error = "DRAFT_SECURITY_REJECTED: Forbidden grants, credentials, or host path detected."
+                } else {
+                    // Fast exact JSON nesting depth outside string literals (<= 8)
+                    let no_esc str = raw.replace("\\\"", "").replace(" ", "").replace("\n", "").replace("\r", "").replace("\t", "")
+                    let segs = no_esc.split("\"")
+                    var depth int = 0
+                    var max_depth int = 0
+                    var si int = 0
+                    let slen int = segs.len()
+                    while si < slen && max_depth <= 8 {
+                        let seg str = "" + segs[si]
+                        let seglen int = seg.len()
+                        var ci int = 0
+                        while ci < seglen && max_depth <= 8 {
+                            let ch str = seg.slice(ci, ci + 1)
+                            if ch == "{" || ch == "[" {
+                                depth = depth + 1
+                                if depth > max_depth { max_depth = depth }
+                            } else if ch == "}" || ch == "]" {
+                                depth = depth - 1
+                            }
+                            ci = ci + 1
+                        }
+                        si = si + 2
+                    }
+                    if max_depth > 8 {
+                        .draft_status = "limit_exceeded"
+                        .draft_error = "DRAFT_DEPTH_EXCEEDED: JSON nesting depth exceeds frozen limit (8)."
+                    } else if json.type_of(json.get(raw, "catalog_version")) != "string" || json.type_of(json.get(raw, "sample_contract_id")) != "string" {
+                        .draft_status = "corrupted"
+                        .draft_error = "DRAFT_SCHEMA_INVALID: Draft missing string catalog_version or sample_contract_id."
+                    } else {
+                        // Structural check on instances/nodes/edges via trap-free json.get before json.parse
+                        var struct_err str = ""
+                        let l_raw str = json.get(raw, "layout")
+                        let insts_raw str = json.get(l_raw, "instances")
+                        let ilen int = json.len(insts_raw)
+                        var ii int = 0
+                        while ii < ilen && struct_err == "" {
+                            let ir str = json.get_at(insts_raw, ii)
+                            if json.type_of(ir) != "object" || json.type_of(json.get(ir, "instance_id")) != "string" || json.type_of(json.get(ir, "brick_id")) != "string" || json.type_of(json.get(ir, "slot")) != "string" || json.type_of(json.get(ir, "state_mode")) != "string" || json.type_of(json.get(ir, "capability_key")) != "string" || json.type_of(json.get(ir, "dep_name")) != "string" || json.type_of(json.get(ir, "kind")) != "string" || json.type_of(json.get(ir, "bindings")) != "string" {
+                                struct_err = "DRAFT_SCHEMA_INVALID: Layout instance missing required fields."
+                            }
+                            ii = ii + 1
+                        }
+                        let f_raw str = json.get(raw, "flow")
+                        let nds_raw str = json.get(f_raw, "nodes")
+                        let nlen_chk int = json.len(nds_raw)
+                        var ni_chk int = 0
+                        while ni_chk < nlen_chk && struct_err == "" {
+                            let nr str = json.get_at(nds_raw, ni_chk)
+                            if json.type_of(nr) != "object" || json.type_of(json.get(nr, "node_id")) != "string" || json.type_of(json.get(nr, "capability_key")) != "string" || json.type_of(json.get(nr, "operation")) != "string" || json.type_of(json.get(nr, "interface_version")) != "string" || json.type_of(json.get(nr, "ui_mode")) != "string" || json.type_of(json.get(nr, "instance_id")) != "string" || json.type_of(json.get(nr, "required_permission")) != "string" {
+                                struct_err = "DRAFT_SCHEMA_INVALID: Flow node missing required fields."
+                            }
+                            ni_chk = ni_chk + 1
+                        }
+                        let eds_raw str = json.get(f_raw, "edges")
+                        let elen_chk int = json.len(eds_raw)
+                        var ei_chk int = 0
+                        while ei_chk < elen_chk && struct_err == "" {
+                            let er str = json.get_at(eds_raw, ei_chk)
+                            if json.type_of(er) != "object" || json.type_of(json.get(er, "edge_id")) != "string" || json.type_of(json.get(er, "from_node")) != "string" || json.type_of(json.get(er, "from_field")) != "string" || json.type_of(json.get(er, "to_node")) != "string" || json.type_of(json.get(er, "to_field")) != "string" || json.type_of(json.get(er, "field_type")) != "string" || json.type_of(json.get(er, "source_attr")) != "string" || json.type_of(json.get(er, "scope")) != "string" || json.type_of(json.get(er, "expected_version")) != "string" {
+                                struct_err = "DRAFT_SCHEMA_INVALID: Flow edge missing required fields."
+                            }
+                            ei_chk = ei_chk + 1
+                        }
+                        if struct_err != "" {
+                            .draft_status = "corrupted"
+                            .draft_error = struct_err
+                        } else {
+                        // Validate-before-replace: build temporary models first
+                        let ddoc = json.parse(raw)
+                        let imp_ver str = "" + ddoc.catalog_version
+                        let imp_scid str = "" + ddoc.sample_contract_id
+                        var tmp_insts = []
+                        for inst in ddoc.layout.instances {
+                            let fg int = .brick_next_gen
+                            .brick_next_gen = fg + 1
+                            let bid str = "" + inst.brick_id
+                            let st str = "" + inst.state_mode
+                            tmp_insts.push({
+                                instance_id: "" + inst.instance_id,
+                                sub_gen: fg,
+                                capability_key: "" + inst.capability_key,
+                                brick_id: bid,
+                                dep_name: "" + inst.dep_name,
+                                kind: "" + inst.kind,
+                                state_mode: st,
+                                slot: "" + inst.slot,
+                                event_count: 0,
+                                last_event: "imported",
+                                selected_task_id: "",
+                                lookup_query: "capability",
+                                lookup_source: if st == "full" { "zh-reference" } else { "en-zh" },
+                                copied_hint: "",
+                                bindings: "" + inst.bindings
+                            })
+                        }
+                        var tmp_nodes = []
+                        for n in ddoc.flow.nodes {
+                            tmp_nodes.push({
+                                node_id: "" + n.node_id,
+                                capability_key: "" + n.capability_key,
+                                operation: "" + n.operation,
+                                interface_version: "" + n.interface_version,
+                                ui_mode: "" + n.ui_mode,
+                                instance_id: "" + n.instance_id,
+                                required_permission: "" + n.required_permission
+                            })
+                        }
+                        var tmp_edges = []
+                        for e in ddoc.flow.edges {
+                            tmp_edges.push({
+                                edge_id: "" + e.edge_id,
+                                from_node: "" + e.from_node,
+                                from_field: "" + e.from_field,
+                                to_node: "" + e.to_node,
+                                to_field: "" + e.to_field,
+                                field_type: "" + e.field_type,
+                                nullable: e.nullable,
+                                max_bytes: e.max_bytes,
+                                source_attr: "" + e.source_attr,
+                                scope: "" + e.scope,
+                                ttl_sec: e.ttl_sec,
+                                expected_version: "" + e.expected_version
+                            })
+                        }
+
+                        // Commit temporary models to editor state (ZERO auto-execution!)
+                        .brick_instances = tmp_insts
+                        .brick_active_subs = tmp_insts.len()
+                        if tmp_insts.len() > 0 {
+                            .brick_selected_id = "" + tmp_insts[0].instance_id
+                        } else {
+                            .brick_selected_id = ""
+                        }
+                        .brick_layout_order = summarize_layout_order(tmp_insts)
+                        .brick_bindings_summary = summarize_bindings(tmp_insts)
+                        .brick_layout_json = serialize_layout_json(tmp_insts)
+
+                        .flow_nodes = tmp_nodes
+                        .flow_edges = tmp_edges
+                        .flow_sample_contract_id = imp_scid
+                        .flow_nodes_summary = summarize_flow_nodes(tmp_nodes)
+                        .flow_edges_summary = summarize_flow_edges(tmp_edges)
+                        .draft_last_json = raw
+
+                        // Re-evaluate sample contract, catalog version, and graph compatibility
+                        let verr str = validate_flow_graph(tmp_nodes, tmp_edges)
+                        var need_repair bool = false
+                        if tmp_nodes.len() > 0 && imp_scid != .flow_bundled_contract_id {
+                            need_repair = true
+                            .flow_error_code = "DRAFT_SAMPLE_CONTRACT_MISSING"
+                            .flow_error_endpoint = "sample_contract_id"
+                            .flow_error_msg = "Draft references unknown or missing sample contract '" + imp_scid + "'; repair required before simulation."
+                        } else if imp_ver != "" && imp_ver != .catalog_version {
+                            need_repair = true
+                            .flow_error_code = "DRAFT_VERSION_MISMATCH"
+                            .flow_error_endpoint = "catalog_version"
+                            .flow_error_msg = "Draft catalog_version '" + imp_ver + "' differs from current '" + .catalog_version + "'; review and repair before running."
+                        } else if verr != "" {
+                            need_repair = true
+                            let vp = verr.split("|")
+                            .flow_error_code = "" + vp[0]
+                            .flow_error_endpoint = if vp.len() > 1 { "" + vp[1] } else { "" }
+                            .flow_error_msg = if vp.len() > 2 { "" + vp[2] } else { verr }
+                        } else {
+                            .flow_error_code = ""
+                            .flow_error_endpoint = ""
+                            .flow_error_msg = ""
+                        }
+                        .draft_repair_needed = need_repair
+                        .flow_runnable = (!need_repair) && (tmp_nodes.len() > 0)
+                        .draft_status = if need_repair { "imported_needs_repair" } else { "imported" }
+                        }
+                    }
+                }
+            }
+        }
+
+        .DraftRepairSampleContract -> {
+            .flow_sample_contract_id = .flow_bundled_contract_id
+            let verr str = validate_flow_graph(.flow_nodes, .flow_edges)
+            if verr == "" {
+                .draft_repair_needed = false
+                .flow_error_code = ""
+                .flow_error_endpoint = ""
+                .flow_error_msg = ""
+                .flow_runnable = .flow_nodes.len() > 0
+                .draft_status = "repaired"
+            } else {
+                let vp = verr.split("|")
+                .flow_error_code = "" + vp[0]
+                .flow_error_endpoint = if vp.len() > 1 { "" + vp[1] } else { "" }
+                .flow_error_msg = if vp.len() > 2 { "" + vp[2] } else { verr }
+                .flow_runnable = false
+            }
+        }
+
+        .ClearAllWorkspace -> {
+            .brick_instances = []
+            .brick_selected_id = ""
+            .brick_active_subs = 0
+            .brick_layout_order = ""
+            .brick_bindings_summary = ""
+            .brick_layout_json = serialize_layout_json([])
+            .brick_instance_events = ""
+            .flow_template_id = ""
+            .flow_nodes = []
+            .flow_edges = []
+            .flow_nodes_summary = ""
+            .flow_edges_summary = ""
+            .flow_runnable = false
+            .flow_error_code = ""
+            .flow_error_endpoint = ""
+            .flow_error_msg = ""
+            .draft_repair_needed = false
+            .draft_error = ""
+            .draft_status = "cleared"
+            .sim_status = "idle"
+            .sim_run_id = ""
+            .sim_active_run_id = ""
+            .sim_last_idem_key = ""
         }
     }
 }

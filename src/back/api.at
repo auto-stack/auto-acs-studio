@@ -939,3 +939,195 @@ fn impl_sample_download_bundle() SampleTasksBundle {
 pub fn acs_sample_download_bundle() SampleTasksBundle {
     return impl_sample_download_bundle()
 }
+
+// ── PLAN-004 (ACS-18B): Bundled flow sample contracts & restricted user-chosen draft I/O ──
+
+pub type FlowSamplesResult = {
+    ok: bool
+    status: str
+    error_code: str
+    error_message: str
+    contract_id: str
+    raw_json: str
+}
+
+pub type DraftIoResult = {
+    ok: bool
+    status: str
+    error_code: str
+    error_message: str
+    raw_json: str
+}
+
+fn impl_contains_forbidden_draft_content(raw str) bool {
+    if raw.contains("/home/") || raw.contains("/Users/") || raw.contains("file://") || raw.contains("\"grants\"") || raw.contains("Bearer ") || raw.contains("<script") {
+        return true
+    }
+    return false
+}
+
+fn impl_load_flow_samples() FlowSamplesResult {
+    let custom str = Env.get("ACS_STUDIO_SAMPLES_PATH")
+    if impl_has_traversal(custom) {
+        return FlowSamplesResult {
+            ok: false,
+            status: "invalid_path",
+            error_code: "SAMPLES_PATH_INVALID",
+            error_message: "Rejected samples path containing traversal.",
+            contract_id: "",
+            raw_json: ""
+        }
+    }
+    var path str = "resources/samples/flow-samples.json"
+    if custom != "" {
+        path = custom
+    }
+    if !File.exists(path) || !path.ends_with(".json") {
+        return FlowSamplesResult {
+            ok: false,
+            status: "missing",
+            error_code: "SAMPLES_MISSING",
+            error_message: "Bundled flow sample contract file not found.",
+            contract_id: "",
+            raw_json: ""
+        }
+    }
+    var raw str = ""
+    var ok_read bool = true
+    try {
+        raw = File.read_text(path)
+    } catch {
+        ok_read = false
+    }
+    if !ok_read || raw == "" || json.type_of(raw) != "object" {
+        return FlowSamplesResult {
+            ok: false,
+            status: "corrupted",
+            error_code: "SAMPLES_CORRUPTED",
+            error_message: "Bundled flow samples JSON is malformed.",
+            contract_id: "",
+            raw_json: ""
+        }
+    }
+    let sc str = impl_unquote(json.get(raw, "schema"))
+    let cid str = impl_unquote(json.get(raw, "sample_contract_id"))
+    if sc != "acs.samples/1" || cid == "" || json.type_of(json.get(raw, "templates")) != "array" {
+        return FlowSamplesResult {
+            ok: false,
+            status: "corrupted",
+            error_code: "SAMPLES_SCHEMA_INVALID",
+            error_message: "Invalid flow samples schema; expected acs.samples/1.",
+            contract_id: "",
+            raw_json: ""
+        }
+    }
+    return FlowSamplesResult {
+        ok: true,
+        status: "ok",
+        error_code: "",
+        error_message: "",
+        contract_id: cid,
+        raw_json: raw
+    }
+}
+
+#[api(method = "POST", path = "/api/acs/load-flow-samples")]
+pub fn acs_load_flow_samples() FlowSamplesResult {
+    return impl_load_flow_samples()
+}
+
+fn impl_validate_draft_envelope(raw str) DraftIoResult {
+    if raw == "" {
+        return DraftIoResult { ok: false, status: "corrupted", error_code: "DRAFT_EMPTY", error_message: "Draft file is empty.", raw_json: "" }
+    }
+    if raw.len() > 32768 {
+        return DraftIoResult { ok: false, status: "limit_exceeded", error_code: "DRAFT_SIZE_EXCEEDED", error_message: "Draft exceeds frozen 32768-byte limit.", raw_json: "" }
+    }
+    let body str = raw.trim()
+    if body == "" {
+        return DraftIoResult { ok: false, status: "corrupted", error_code: "DRAFT_EMPTY", error_message: "Draft file is whitespace only.", raw_json: "" }
+    }
+    if impl_contains_forbidden_draft_content(body) {
+        return DraftIoResult { ok: false, status: "rejected", error_code: "DRAFT_SECURITY_REJECTED", error_message: "Draft rejected: embedded grants, credentials, host paths, or executable payload detected.", raw_json: "" }
+    }
+    if json.type_of(body) != "object" {
+        return DraftIoResult { ok: false, status: "corrupted", error_code: "DRAFT_CORRUPTED", error_message: "Draft JSON is malformed or not an object.", raw_json: "" }
+    }
+    let sc_raw str = json.get(body, "schema")
+    if json.type_of(sc_raw) != "string" {
+        return DraftIoResult { ok: false, status: "corrupted", error_code: "DRAFT_SCHEMA_INVALID", error_message: "Draft missing string schema field.", raw_json: "" }
+    }
+    let sc str = impl_unquote(sc_raw)
+    if sc == "acs-design-sample/1" {
+        return DraftIoResult { ok: false, status: "prototype_unsupported", error_code: "DRAFT_PROTOTYPE_UNSUPPORTED", error_message: "Prototype format acs-design-sample/1 cannot be imported losslessly; explicit conversion required. Original file preserved.", raw_json: "" }
+    }
+    if sc != "acs.studio.draft/1" {
+        return DraftIoResult { ok: false, status: "unsupported_schema", error_code: "DRAFT_SCHEMA_UNSUPPORTED", error_message: "Unsupported draft schema '" + sc + "'; expected acs.studio.draft/1.", raw_json: "" }
+    }
+    let layout_raw str = json.get(body, "layout")
+    let flow_raw str = json.get(body, "flow")
+    let target_raw str = json.get(body, "target")
+    if json.type_of(layout_raw) != "object" || json.type_of(flow_raw) != "object" || json.type_of(target_raw) != "object" {
+        return DraftIoResult { ok: false, status: "corrupted", error_code: "DRAFT_SCHEMA_INVALID", error_message: "Draft must contain target, layout, and flow objects.", raw_json: "" }
+    }
+    let insts_raw str = json.get(layout_raw, "instances")
+    let nodes_raw str = json.get(flow_raw, "nodes")
+    let edges_raw str = json.get(flow_raw, "edges")
+    if json.type_of(insts_raw) != "array" || json.type_of(nodes_raw) != "array" || json.type_of(edges_raw) != "array" {
+        return DraftIoResult { ok: false, status: "corrupted", error_code: "DRAFT_SCHEMA_INVALID", error_message: "Draft layout.instances, flow.nodes, and flow.edges must be arrays.", raw_json: "" }
+    }
+    if json.len(insts_raw) > 16 || json.len(nodes_raw) > 16 || json.len(edges_raw) > 24 {
+        return DraftIoResult { ok: false, status: "limit_exceeded", error_code: "DRAFT_LIMIT_EXCEEDED", error_message: "Draft exceeds frozen limits (max 16 instances, 16 nodes, 24 edges).", raw_json: "" }
+    }
+    return DraftIoResult { ok: true, status: "ok", error_code: "", error_message: "", raw_json: body }
+}
+
+fn impl_export_draft(path str, draft_json str) DraftIoResult {
+    if path == "" || impl_has_traversal(path) || !path.ends_with(".json") {
+        return DraftIoResult { ok: false, status: "invalid_path", error_code: "DRAFT_PATH_INVALID", error_message: "Draft export path must be a valid .json path without traversal.", raw_json: "" }
+    }
+    let chk = impl_validate_draft_envelope(draft_json)
+    if !chk.ok {
+        return chk
+    }
+    var write_ok bool = true
+    try {
+        File.write_text(path, draft_json)
+    } catch {
+        write_ok = false
+    }
+    if !write_ok {
+        return DraftIoResult { ok: false, status: "io_error", error_code: "DRAFT_WRITE_FAILED", error_message: "Could not write draft file.", raw_json: "" }
+    }
+    return DraftIoResult { ok: true, status: "ok", error_code: "", error_message: "", raw_json: draft_json }
+}
+
+#[api(method = "POST", path = "/api/acs/export-draft")]
+pub fn acs_export_draft(path str, draft_json str) DraftIoResult {
+    return impl_export_draft(path, draft_json)
+}
+
+fn impl_import_draft(path str) DraftIoResult {
+    if path == "" || impl_has_traversal(path) || !path.ends_with(".json") {
+        return DraftIoResult { ok: false, status: "invalid_path", error_code: "DRAFT_PATH_INVALID", error_message: "Draft import path must be a valid .json path without traversal.", raw_json: "" }
+    }
+    if !File.exists(path) {
+        return DraftIoResult { ok: false, status: "missing", error_code: "DRAFT_MISSING", error_message: "Draft file does not exist.", raw_json: "" }
+    }
+    var raw str = ""
+    var ok_read bool = true
+    try {
+        raw = File.read_text(path)
+    } catch {
+        ok_read = false
+    }
+    if !ok_read {
+        return DraftIoResult { ok: false, status: "io_error", error_code: "DRAFT_READ_FAILED", error_message: "Failed to read draft file.", raw_json: "" }
+    }
+    return impl_validate_draft_envelope(raw)
+}
+
+#[api(method = "POST", path = "/api/acs/import-draft")]
+pub fn acs_import_draft(path str) DraftIoResult {
+    return impl_import_draft(path)
+}

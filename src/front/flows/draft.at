@@ -1,0 +1,58 @@
+// src/front/flows/draft.at — Formal acs.studio.draft/1 serializer & compatibility helpers (PLAN-004 T-03).
+//
+// Exports ONLY structure, references, and permission declarations (NEVER grants, credentials,
+// host absolute paths, or executable code). Supports pure-layout, pure-flow, and mixed drafts.
+
+pub fn serialize_draft_json(catalog_version str, platform str, host str, sample_contract_id str, layout_json str, inst_count int, nodes List, edges List) Str {
+    // Collect unique required permission declarations (never grants!)
+    var perms_json str = "["
+    var seen_perms str = "|"
+    var pcount int = 0
+    var ni int = 0
+    let nlen int = nodes.len()
+    for ni < nlen {
+        let perm str = "" + nodes[ni].required_permission
+        if perm != "" && !seen_perms.contains("|" + perm + "|") {
+            seen_perms = seen_perms + perm + "|"
+            if pcount > 0 { perms_json = perms_json + "," }
+            perms_json = perms_json + "\"" + perm + "\""
+            pcount = pcount + 1
+        }
+        ni = ni + 1
+    }
+    perms_json = perms_json + "]"
+
+    var nodes_json str = "["
+    var i int = 0
+    for i < nlen {
+        let nd = nodes[i]
+        if i > 0 { nodes_json = nodes_json + "," }
+        nodes_json = nodes_json + "{\"node_id\":\"" + ("" + nd.node_id) + "\",\"capability_key\":\"" + ("" + nd.capability_key) + "\",\"operation\":\"" + ("" + nd.operation) + "\",\"interface_version\":\"" + ("" + nd.interface_version) + "\",\"ui_mode\":\"" + ("" + nd.ui_mode) + "\",\"instance_id\":\"" + ("" + nd.instance_id) + "\",\"required_permission\":\"" + ("" + nd.required_permission) + "\"}"
+        i = i + 1
+    }
+    nodes_json = nodes_json + "]"
+
+    var edges_json str = "["
+    var j int = 0
+    let elen int = edges.len()
+    for j < elen {
+        let ed = edges[j]
+        if j > 0 { edges_json = edges_json + "," }
+        var nb str = "false"
+        if ed.nullable { nb = "true" }
+        let mb int = ed.max_bytes
+        let ttl int = ed.ttl_sec
+        edges_json = edges_json + "{\"edge_id\":\"" + ("" + ed.edge_id) + "\",\"from_node\":\"" + ("" + ed.from_node) + "\",\"from_field\":\"" + ("" + ed.from_field) + "\",\"to_node\":\"" + ("" + ed.to_node) + "\",\"to_field\":\"" + ("" + ed.to_field) + "\",\"field_type\":\"" + ("" + ed.field_type) + "\",\"nullable\":" + nb + ",\"max_bytes\":" + f"${mb}" + ",\"source_attr\":\"" + ("" + ed.source_attr) + "\",\"scope\":\"" + ("" + ed.scope) + "\",\"ttl_sec\":" + f"${ttl}" + ",\"expected_version\":\"" + ("" + ed.expected_version) + "\"}"
+        j = j + 1
+    }
+    edges_json = edges_json + "]"
+
+    var kind str = "empty"
+    if inst_count > 0 && nlen > 0 { kind = "mixed" }
+    else if inst_count > 0 { kind = "pure_layout" }
+    else if nlen > 0 { kind = "pure_flow" }
+
+    var out str = "{\"schema\":\"acs.studio.draft/1\",\"draft_kind\":\""
+    out = out + kind + "\",\"catalog_version\":\"" + catalog_version + "\",\"target\":{\"platform\":\"" + platform + "\",\"host\":\"" + host + "\"},\"sample_contract_id\":\"" + sample_contract_id + "\",\"required_permissions\":" + perms_json + ",\"layout\":" + layout_json + ",\"flow\":{\"nodes\":" + nodes_json + ",\"edges\":" + edges_json + "}}"
+    return out
+}

@@ -1,7 +1,7 @@
 ---
 roadmap_id: ACS-18B
 plan_id: PLAN-004
-status: drafting
+status: execution_done
 feature_name: acs-studio-flows
 author: [Codex]
 created_at: 2026-12-26
@@ -10,10 +10,10 @@ plan_revision: 1
 lead_repo: auto-acs-studio
 depends_on: ["auto-acs-studio/PLAN-003"]
 supersedes_spec_components: []
-new_spec_components: []
-touched_goals: []
+new_spec_components: ["docs/specs/acs-studio/flows.md"]
+touched_goals: ["ACS-18B"]
 affects: [auto-acs-studio/flows]
-current_step: 0
+current_step: 3
 total_steps: 3
 ---
 
@@ -80,9 +80,9 @@ work 逐项提交验证结果，review 独立复核，merge 按冻结提交确�
 
 ## 8. 执行步骤
 
-- [ ] T-01 · owner_stage: work · 依赖 §4 · 在 `src/front/pages/composer.at` 加入事件与字段选择器，新增 `src/front/flows/graph.at` 和 `tests/studio_flows.py` 的映射、类型与版本反例。V-01 / AC-01
-- [ ] T-02 · owner_stage: work · 依赖 T-01 · 新增 `src/front/flows/simulator.at`、`resources/samples/`，按运行标识和顺序执行内置样本，接入逐步记录、停止、取消和撤权。V-02 / AC-02
-- [ ] T-03 · owner_stage: work · 依赖 T-02 · 新增 `src/front/flows/draft.at`，在 `src/back/api.at` 限定用户选择的草稿文件读写，实现先校验再替换与往返对照。V-03 / AC-03
+- [x] T-01 · owner_stage: work · 依赖 §4 · 在 `src/front/pages/composer.at` 加入事件与字段选择器，新增 `src/front/flows/graph.at` 和 `tests/studio_flows.py` 的映射、类型与版本反例。V-01 / AC-01
+- [x] T-02 · owner_stage: work · 依赖 T-01 · 新增 `src/front/flows/simulator.at`、`resources/samples/`，按运行标识和顺序执行内置样本，接入逐步记录、停止、取消和撤权。V-02 / AC-02
+- [x] T-03 · owner_stage: work · 依赖 T-02 · 新增 `src/front/flows/draft.at`，在 `src/back/api.at` 限定用户选择的草稿文件读写，实现先校验再替换与往返对照。V-03 / AC-03
 
 独立复审者按 §6 重放正反例并核对原始证据。合入负责人锁定输入、核查受影响消费者和回退路径，再回填 §9。跨仓变更分别保留各仓提交与互链。
 
@@ -90,6 +90,7 @@ work 逐项提交验证结果，review 独立复核，merge 按冻结提交确�
 
 - 2026-12-25 · [原始范围与验收基线](https://github.com/auto-stack/auto-os/blob/6954e4909f99ecd58504c6b84e98fceae88d5820/docs/plans/acs-studio/ACS-18B-flows.md)，2026-12-26 按 §4 交接稿转入本仓，保留三项任务与正反例。
 - 2026-12-26 · `stage: new` · `plan_id: PLAN-004` · `roadmap_id: ACS-18B` · `plan_revision: 1` · `outcome: pass` · `next: 待 auto-acs-studio/PLAN-003 交付并获实施授权后进入 work T-01`。仅完成正式立项，未执行、未复审、未发行。
+- 2026-12-26 · `stage: work` · `plan_id: PLAN-004` · `roadmap_id: ACS-18B` · `plan_revision: 1` · `outcome: execution_done` · 完成 T-01～T-03 与 SD-01（`docs/specs/acs-studio/flows.md`）。交付 `resources/samples/flow-samples.json`（`acs.samples/1` 三条内置模板）、`src/front/flows/{graph,simulator,draft}.at`、`src/front/components/flow_panel.at`、`src/back/api.at` 受限草稿读写（`acs_load_flow_samples`/`acs_export_draft`/`acs_import_draft`，冻结上限 32768B / 16 节点 / 24 连线 / 深度 8，明确拒绝原型 `acs-design-sample/1` 与凭据/授权/宿主路径/脚本）及 `tests/studio_flows.py`。`next: review`。
 
 ## 10. 待澄清事项
 

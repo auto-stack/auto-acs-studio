@@ -1,0 +1,168 @@
+// src/front/flows/simulator.at — In-memory deterministic sample flow executor (PLAN-004 T-02).
+//
+// Strictly simulated: ZERO real network, service, clipboard, screenshot, notification, or file I/O.
+// Enforces:
+//   - Ordered step-by-step execution bound to bundled sample contracts (`acs.samples/1@0.6.0-rc1`)
+//   - Immediate downstream stop on cancel, permission revoke, not_found, failure, expired ref, or uncertain_write
+//   - No auto-retry on uncertain write operations
+//   - Notification receives completion status + approved target ref ONLY (never raw screenshot bytes)
+//   - Lookup->Notes requires explicit gloss, source, and target notebook; 0 notes on not_found or revoked
+
+pub fn simulate_flow_run(run_id str, template_id str, nodes List, edges List, inject_fault str, lookup_query str, lookup_source str, lookup_target str, provider_installed str) Str {
+    let nlen int = nodes.len()
+    var steps_json str = "["
+    var steps_executed int = 0
+    var notes_created int = 0
+    var notifications_sent int = 0
+    var reveal_triggered int = 0
+    var write_submits int = 0
+    var auto_retries int = 0
+    var stopped_reason str = ""
+    var final_status str = "completed"
+    var notif_payload str = ""
+    var note_attachment str = ""
+    var note_source_attr str = ""
+    var note_target_nb str = ""
+    var provider_notice str = "provider_uninstalled: simulated_only (real host availability unchanged)"
+    if provider_installed == "installed" {
+        provider_notice = "simulated_only (real provider untouched)"
+    }
+
+    var i int = 0
+    for i < nlen {
+        if stopped_reason == "" {
+            let nd = nodes[i]
+            let nid str = "" + nd.node_id
+            let cap str = "" + nd.capability_key
+            let op str = "" + nd.operation
+            let perm str = "" + nd.required_permission
+            var st str = "ok"
+            var inp str = "sample_input"
+            var outp str = "sample_output"
+            var err_code str = ""
+
+            if inject_fault == "cancel:" + nid || inject_fault == "cancel@" + nid || (inject_fault == "cancel_first" && i == 0) {
+                st = "cancelled"
+                err_code = "USER_CANCELLED"
+                outp = "stopped"
+                stopped_reason = "USER_CANCELLED at " + nid
+                final_status = "cancelled"
+            } else if inject_fault == "revoke:" + perm || inject_fault == "revoke@" + perm || inject_fault == "revoke:" + nid || inject_fault == "revoke@" + nid {
+                st = "revoked"
+                err_code = "PERMISSION_REVOKED"
+                outp = "denied"
+                stopped_reason = "PERMISSION_REVOKED (" + perm + ") at " + nid
+                final_status = "revoked"
+            } else if cap == "screenshots" && op == "capture_region" {
+                inp = "region:sample-800x600"
+                outp = "image_attachment:sample://screenshots/cap-001.png(ttl=300s)"
+            } else if cap == "clipboard" && op == "write_image" {
+                inp = "sample://screenshots/cap-001.png"
+                outp = "staged_image_ref:sample://screenshots/cap-001.png"
+            } else if cap == "notes" && op == "create_with_attachment" {
+                write_submits = write_submits + 1
+                inp = "attachment:sample://screenshots/cap-001.png"
+                if inject_fault == "uncertain_write" {
+                    st = "uncertain_write"
+                    err_code = "WRITE_OUTCOME_UNCERTAIN"
+                    outp = "unknown_do_not_auto_retry"
+                    stopped_reason = "WRITE_OUTCOME_UNCERTAIN at " + nid + " (auto_retries=0)"
+                    final_status = "uncertain_write"
+                } else {
+                    notes_created = notes_created + 1
+                    note_attachment = "sample://screenshots/cap-001.png"
+                    outp = "note_status_ref:saved|sample://notes/note-cap-001"
+                }
+            } else if cap == "notifications" && op == "post_summary" {
+                inp = "status=saved;ref=sample://notes/note-cap-001"
+                notifications_sent = notifications_sent + 1
+                notif_payload = "status=saved;target_ref=sample://notes/note-cap-001"
+                outp = "notified:" + notif_payload
+            } else if cap == "quick-lookup" && op == "lookup_term" {
+                var q str = lookup_query
+                if q == "" { q = "capability" }
+                var src str = lookup_source
+                if src == "" { src = "en-zh@0.6.0-rc1" }
+                var nb str = lookup_target
+                if nb == "" { nb = "sample://notebooks/study" }
+                inp = "query=" + q + ";source=" + src + ";target=" + nb
+                if inject_fault == "not_found" || q == "notfound" || q == "zzz" {
+                    st = "failed"
+                    err_code = "LOOKUP_NOT_FOUND"
+                    outp = "not_found"
+                    stopped_reason = "LOOKUP_NOT_FOUND at " + nid
+                    final_status = "failed"
+                } else {
+                    note_source_attr = src
+                    note_target_nb = nb
+                    outp = "gloss=[Simulated] OS capability;source=" + src + ";target=" + nb
+                }
+            } else if cap == "notes" && op == "create_from_gloss" {
+                write_submits = write_submits + 1
+                var src2 str = note_source_attr
+                if src2 == "" { src2 = "en-zh@0.6.0-rc1" }
+                var nb2 str = note_target_nb
+                if nb2 == "" { nb2 = "sample://notebooks/study" }
+                inp = "gloss=[Simulated] OS capability;source=" + src2 + ";target=" + nb2
+                if inject_fault == "uncertain_write" {
+                    st = "uncertain_write"
+                    err_code = "WRITE_OUTCOME_UNCERTAIN"
+                    outp = "unknown_do_not_auto_retry"
+                    stopped_reason = "WRITE_OUTCOME_UNCERTAIN at " + nid + " (auto_retries=0)"
+                    final_status = "uncertain_write"
+                } else {
+                    notes_created = notes_created + 1
+                    outp = "note_ref=sample://notes/note-gloss-001;source=" + src2 + ";target=" + nb2
+                }
+            } else if cap == "downloads" && op == "submit_download" {
+                write_submits = write_submits + 1
+                inp = "url=sample://downloads/autoos-fonts-0.6.0.tar.zst"
+                if inject_fault == "download_failed" {
+                    st = "failed"
+                    err_code = "DOWNLOAD_FAILED"
+                    outp = "checksum_mismatch"
+                    stopped_reason = "DOWNLOAD_FAILED at " + nid
+                    final_status = "failed"
+                } else if inject_fault == "expired_ref" {
+                    st = "failed"
+                    err_code = "FILE_REF_EXPIRED"
+                    outp = "expired_ref:ttl=0"
+                    stopped_reason = "FILE_REF_EXPIRED at " + nid
+                    final_status = "failed"
+                } else if inject_fault == "uncertain_write" {
+                    st = "uncertain_write"
+                    err_code = "WRITE_OUTCOME_UNCERTAIN"
+                    outp = "unknown_do_not_auto_retry"
+                    stopped_reason = "WRITE_OUTCOME_UNCERTAIN at " + nid + " (auto_retries=0)"
+                    final_status = "uncertain_write"
+                } else {
+                    outp = "file_ref=sample://downloads/autoos-fonts-0.6.0.tar.zst(ttl=600s)"
+                }
+            } else if cap == "file-reveal" && op == "reveal_file" {
+                inp = "file_ref=sample://downloads/autoos-fonts-0.6.0.tar.zst"
+                if inject_fault == "expired_ref" {
+                    st = "failed"
+                    err_code = "FILE_REF_EXPIRED"
+                    outp = "expired_ref"
+                    stopped_reason = "FILE_REF_EXPIRED at " + nid
+                    final_status = "failed"
+                } else {
+                    reveal_triggered = reveal_triggered + 1
+                    outp = "revealed:sample://downloads/autoos-fonts-0.6.0.tar.zst"
+                }
+            }
+
+            if steps_executed > 0 {
+                steps_json = steps_json + ","
+            }
+            steps_json = steps_json + "{\"step\":" + f"${steps_executed + 1}" + ",\"node_id\":\"" + nid + "\",\"capability_key\":\"" + cap + "\",\"operation\":\"" + op + "\",\"status\":\"" + st + "\",\"input\":\"" + inp + "\",\"output\":\"" + outp + "\",\"error_code\":\"" + err_code + "\"}"
+            steps_executed = steps_executed + 1
+        }
+        i = i + 1
+    }
+    steps_json = steps_json + "]"
+
+    var out str = "{\"run_id\":\""
+    out = out + run_id + "\",\"template_id\":\"" + template_id + "\",\"status\":\"" + final_status + "\",\"steps_executed\":" + f"${steps_executed}" + ",\"notes_created\":" + f"${notes_created}" + ",\"notifications_sent\":" + f"${notifications_sent}" + ",\"reveal_triggered\":" + f"${reveal_triggered}" + ",\"write_submits\":" + f"${write_submits}" + ",\"auto_retries\":" + f"${auto_retries}" + ",\"stopped_reason\":\"" + stopped_reason + "\",\"notif_payload\":\"" + notif_payload + "\",\"note_attachment\":\"" + note_attachment + "\",\"note_source_attr\":\"" + note_source_attr + "\",\"note_target_nb\":\"" + note_target_nb + "\",\"provider_notice\":\"" + provider_notice + "\",\"steps\":" + steps_json + "}"
+    return out
+}
