@@ -4,6 +4,7 @@
 
 - [ACS Studio 离线图鉴与独立应用契约](acs-studio/gallery.md)（[PLAN-001](../plans/archive/001-acs-studio-app.md) · ACS-17A）
 - [ACS Studio 五种接入指南与可验证示例](acs-studio/guides.md)（[PLAN-002](../plans/archive/002-acs-studio-guides.md) · ACS-17B）
+- [ACS Studio 真实 Brick 预览与页面拼装](acs-studio/bricks.md)（[PLAN-003](../plans/archive/003-acs-studio-bricks.md) · ACS-18A）
 
 - 按职责维护 `docs/specs/acs-studio/<module>.md`。同一契约只维护一处，外仓契约引用其权威来源。分类、关系、历史由应用派生，不维护 JSON 台账或手写派生索引。
 - review 用 §5 的 `SD-*` 对照实现、调用者和验收结果，核实 `supersedes_spec_components`、`new_spec_components`、`touched_goals`。没有对应项就留空，不虚构目标。

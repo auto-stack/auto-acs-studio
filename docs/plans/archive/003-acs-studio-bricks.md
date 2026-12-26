@@ -1,7 +1,7 @@
 ---
 roadmap_id: ACS-18A
 plan_id: PLAN-003
-status: execution_done
+status: archived
 feature_name: acs-studio-bricks
 author: [Codex]
 created_at: 2026-12-26
@@ -91,6 +91,9 @@ work 逐项提交验证结果，review 独立复核，merge 按冻结提交确�
 - 2026-12-25 · [原始范围与验收基线](https://github.com/auto-stack/auto-os/blob/6954e4909f99ecd58504c6b84e98fceae88d5820/docs/plans/acs-studio/ACS-18A-bricks.md)，2026-12-26 按 §4 交接稿转入本仓，保留三项任务与正反例。
 - 2026-12-26 · `stage: new` · `plan_id: PLAN-003` · `roadmap_id: ACS-18A` · `plan_revision: 1` · `outcome: pass` · `next: 待 auto-acs-studio/PLAN-002 交付并获实施授权后进入 work T-01`。仅完成正式立项，未执行、未复审、未发行。
 - 2026-12-26 · `stage: work` · `plan_id: PLAN-003` · `roadmap_id: ACS-18A` · `plan_revision: 1` · `outcome: execution_done` · 完成 T-01～T-03 与 SD-01（`docs/specs/acs-studio/bricks.md`）。在 `pac.at` 同时固定 `downloadsfp`（`auto-get@0b49579`）与 `lookupfp`（`auto-lookup@536787c`），于 `src/back/api.at` 落地 27 字段 `FpTaskView`、锁定校验 `acs_verify_brick_locks` 与样本适配器 `acs_sample_download_tasks`，交付 `resources/bricks/brick-locks.json`、`src/front/bricks/{registry,samples,preview,layout}.at`、`src/front/pages/composer.at` 与 `tests/studio_bricks.py`。实测：`tests/studio_bricks.py --case all` 11/11 PASS（0 overruns）、`tests/studio_window.py --case boot` PASS、`audit_autoui.py` 0 死样式 / 0 重复内联样式。`next: review`。
+- 2026-12-26 · `stage: review` · `plan_id: PLAN-003` · `roadmap_id: ACS-18A` · `plan_revision: 1` · `commit: 7496ed9df57c221777d07d3aa32667290b84b8c2` · `outcome: needs_fix` · 独立复审提出 F-01（子组件按钮/Brick 回调转发）、F-02（多实例 `FpDownloadList` 共享任务列表隔离）、F-03（`gen-vue` 组件产出路径）、F-04（空 `exports[].file` 校验）。
+- 2026-12-26 · `stage: review` · `plan_id: PLAN-003` · `roadmap_id: ACS-18A` · `plan_revision: 1` · `commit: 34258b78439db7ac9a6e894aaf0bb1cf37eaaf42` · `outcome: pass` · 独立复审确认 F-01～F-04 全部关闭；`tests/studio_bricks.py --case all` 15/15 PASS（`69.09s`，0 overruns）、`studio_window.py --case boot` 2/2 PASS（`9.49s`）、`gen-vue` 7 个组件完整产出零失效导入、6 项对抗锁篡改全部拦截。详录见 [plan-003.md](../../reviews/plan-003.md)。
+- 2026-12-26 · `stage: merge` · `plan_id: PLAN-003` · `roadmap_id: ACS-18A` · `plan_revision: 1` · `outcome: archived` · 落地报告 [plan-003.md](../../reports/plan-003.md) 与规范 [bricks.md](../../specs/acs-studio/bricks.md)，归档至 `docs/plans/archive/003-acs-studio-bricks.md`，解除 `PLAN-004` 前置依赖。
 
 ## 10. 待澄清事项
 

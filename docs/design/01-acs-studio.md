@@ -33,7 +33,7 @@ ACS Studio 是 [AutoOS 系统能力体系](https://github.com/auto-stack/auto-os
 
 ## 3. 拼装台
 
-[ACS-18A · PLAN-003](../plans/003-acs-studio-bricks.md) 交付真实组件预览和布局模型，[ACS-18B · PLAN-004](../plans/004-acs-studio-flows.md) 在此基础上交付字段连线、模拟试跑和草稿交换。
+[ACS-18A · PLAN-003](../plans/archive/003-acs-studio-bricks.md) 已交付真实双包组件预览、多实例隔离与键盘布局模型（`34258b7`），[ACS-18B · PLAN-004](../plans/004-acs-studio-flows.md) 在此基础上交付字段连线、模拟试跑和草稿交换。
 
 **页面布局和操作流程可分别编辑。** 按钮、进度和列表可以展示同一项下载能力。给同一组件放入两个实例时，各自持有独立状态。选择实例后可通过键盘放置、换区、重排、删除和撤销。移动组件保留事件绑定，删除组件时明确指出受影响的连线。
 

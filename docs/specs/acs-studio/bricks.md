@@ -1,6 +1,6 @@
 # Spec: ACS Studio 真实 Brick 预览与页面拼装
 
-状态：实施验收中（[PLAN-003](../../plans/003-acs-studio-bricks.md) · ACS-18A）
+状态：已交付（[PLAN-003](../../plans/archive/003-acs-studio-bricks.md) · ACS-18A · `34258b7` · Spark Linux ARM64 ACE / Vue 双轨实测）
 前置依赖：[ACS Studio 五种接入指南与可验证示例](guides.md)（PLAN-002）
 
 ## 1. 双包锁定与同窗真实挂载（AC-01）
