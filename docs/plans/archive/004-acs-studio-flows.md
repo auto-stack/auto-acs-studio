@@ -1,7 +1,7 @@
 ---
 roadmap_id: ACS-18B
 plan_id: PLAN-004
-status: execution_done
+status: archived
 feature_name: acs-studio-flows
 author: [Codex]
 created_at: 2026-12-26
@@ -91,6 +91,9 @@ work 逐项提交验证结果，review 独立复核，merge 按冻结提交确�
 - 2026-12-25 · [原始范围与验收基线](https://github.com/auto-stack/auto-os/blob/6954e4909f99ecd58504c6b84e98fceae88d5820/docs/plans/acs-studio/ACS-18B-flows.md)，2026-12-26 按 §4 交接稿转入本仓，保留三项任务与正反例。
 - 2026-12-26 · `stage: new` · `plan_id: PLAN-004` · `roadmap_id: ACS-18B` · `plan_revision: 1` · `outcome: pass` · `next: 待 auto-acs-studio/PLAN-003 交付并获实施授权后进入 work T-01`。仅完成正式立项，未执行、未复审、未发行。
 - 2026-12-26 · `stage: work` · `plan_id: PLAN-004` · `roadmap_id: ACS-18B` · `plan_revision: 1` · `outcome: execution_done` · 完成 T-01～T-03 与 SD-01（`docs/specs/acs-studio/flows.md`）。交付 `resources/samples/flow-samples.json`（`acs.samples/1` 三条内置模板）、`src/front/flows/{graph,simulator,draft}.at`、`src/front/components/flow_panel.at`、`src/back/api.at` 受限草稿读写（`acs_load_flow_samples`/`acs_export_draft`/`acs_import_draft`，冻结上限 32768B / 16 节点 / 24 连线 / 深度 8，明确拒绝原型 `acs-design-sample/1` 与凭据/授权/宿主路径/脚本）及 `tests/studio_flows.py`。`next: review`。
+- 2026-12-26 · `stage: review` · `plan_id: PLAN-004` · `roadmap_id: ACS-18B` · `plan_revision: 1` · `commit: 1645e154684fd464c7bc5ac868c0f6c1a0d6a6a6` · `outcome: needs_fix` · 独立复审提出 F-01（`FlowPanel` 渲染 `draft_status` 与纯布局导出稳定落盘）、F-02（边 `nullable`/`max_bytes`/`ttl_sec` 无 trap 校验）、F-03（导出端统一全量安全扫描）。
+- 2026-12-26 · `stage: review` · `plan_id: PLAN-004` · `roadmap_id: ACS-18B` · `plan_revision: 1` · `commit: e9077295dc1433f71bf97e58761047b8d4c4fda3` · `outcome: pass` · 独立复审确认 F-01～F-03 全部关闭；`tests/studio_flows.py --case all` 21/21 PASS（`116.21s`，0 overruns）、`studio_guides.py --case offline` 4/4 PASS、`studio_window.py --case boot` 2/2 PASS、对抗复核 0 VM trap。详录见 [plan-004.md](../../reviews/plan-004.md)。
+- 2026-12-26 · `stage: merge` · `plan_id: PLAN-004` · `roadmap_id: ACS-18B` · `plan_revision: 1` · `outcome: archived` · 落地报告 [plan-004.md](../../reports/plan-004.md) 与规范 [flows.md](../../specs/acs-studio/flows.md)，归档至 `docs/plans/archive/004-acs-studio-flows.md`，解除 `auto-os/PLAN-116` 产品前置依赖。
 
 ## 10. 待澄清事项
 

@@ -1,6 +1,6 @@
 # Spec: ACS Studio 事件连线、模拟试跑与草稿交换
 
-状态：实施验收中（[PLAN-004](../../plans/004-acs-studio-flows.md) · ACS-18B）
+状态：已交付（[PLAN-004](../../plans/archive/004-acs-studio-flows.md) · ACS-18B · `e907729` · Spark Linux ARM64 ACE / Vue 双轨实测）
 前置依赖：[ACS Studio 真实 Brick 预览与页面拼装](bricks.md)（PLAN-003）
 
 ## 1. 按字段连线与严格静态校验（AC-01）
