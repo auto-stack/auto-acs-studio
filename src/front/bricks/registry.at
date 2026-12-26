@@ -1,0 +1,114 @@
+// src/front/bricks/registry.at — Locked real Brick catalog & provenance metadata (PLAN-003 T-01).
+//
+// Strictly separates:
+//   - "real_export": genuine Fp* components mounted from locked pac.at deps (downloadsfp / lookupfp)
+//   - "prop_variant": same real component rendered under distinct prop configurations
+//   - "schematic_placeholder": non-real visual placeholders for UI-less capabilities (never masquerades as real)
+
+pub fn brick_display_name(brick_id str) str {
+    if brick_id == "FpDownloadButton" { return "Download Action Button (FpDownloadButton)" }
+    if brick_id == "FpDownloadProgress" { return "Download Progress Bar (FpDownloadProgress)" }
+    if brick_id == "FpDownloadList" { return "Download Task List (FpDownloadList)" }
+    if brick_id == "FpLookupPanel" { return "Quick Lookup Panel (FpLookupPanel)" }
+    if brick_id == "notifications.banner.schematic" { return "Notification Banner [Schematic Placeholder]" }
+    return "Unknown Brick (" + brick_id + ")"
+}
+
+pub fn brick_provenance(brick_id str) str {
+    if brick_id == "FpDownloadButton" { return "real_export · dep:downloadsfp · pkg:fpack@0.1.0 · ns:downloads · auto-get@0b49579" }
+    if brick_id == "FpDownloadProgress" { return "real_export · dep:downloadsfp · pkg:fpack@0.1.0 · ns:downloads · auto-get@0b49579" }
+    if brick_id == "FpDownloadList" { return "real_export · dep:downloadsfp · pkg:fpack@0.1.0 · ns:downloads · auto-get@0b49579 · host:FpTaskView" }
+    if brick_id == "FpLookupPanel" { return "real_export · dep:lookupfp · pkg:fpack@0.1.0 · ns:lookup · auto-lookup@536787c" }
+    if brick_id == "notifications.banner.schematic" { return "schematic_placeholder · no real Brick export in v0.6" }
+    return "unverified"
+}
+
+pub fn brick_dep_name(brick_id str) str {
+    if brick_id == "FpDownloadButton" || brick_id == "FpDownloadProgress" || brick_id == "FpDownloadList" {
+        return "downloadsfp"
+    }
+    if brick_id == "FpLookupPanel" {
+        return "lookupfp"
+    }
+    return "schematic"
+}
+
+pub fn brick_capability_key(brick_id str) str {
+    if brick_id == "FpDownloadButton" || brick_id == "FpDownloadProgress" || brick_id == "FpDownloadList" {
+        return "downloads"
+    }
+    if brick_id == "FpLookupPanel" {
+        return "quick-lookup"
+    }
+    return "notifications"
+}
+
+pub fn brick_kind(brick_id str) str {
+    if brick_id == "FpDownloadButton" || brick_id == "FpDownloadProgress" || brick_id == "FpDownloadList" || brick_id == "FpLookupPanel" {
+        return "real_export"
+    }
+    return "schematic_placeholder"
+}
+
+pub fn brick_variant_label(brick_id str, state_mode str) str {
+    if brick_id == "FpDownloadList" {
+        if state_mode == "full" {
+            return "prop_variant:table (compact=false)"
+        }
+        return "prop_variant:cards (compact=true)"
+    }
+    if brick_id == "FpLookupPanel" {
+        if state_mode == "full" {
+            return "prop_variant:zh-reference"
+        }
+        return "prop_variant:en-zh"
+    }
+    return "real_export:" + state_mode
+}
+
+pub fn default_slot_for_brick(brick_id str) str {
+    if brick_id == "FpDownloadButton" || brick_id == "FpDownloadProgress" {
+        return "toolbar"
+    }
+    if brick_id == "FpLookupPanel" {
+        return "sidebar"
+    }
+    return "main"
+}
+
+pub fn check_slot_compatibility(brick_id str, state_mode str, slot str) str {
+    if slot != "toolbar" && slot != "main" && slot != "sidebar" && slot != "overlay" {
+        return "Unknown slot '" + slot + "'; allowed slots are toolbar, main, sidebar, overlay."
+    }
+    if brick_id == "FpDownloadButton" {
+        if slot == "overlay" {
+            return "FpDownloadButton is an inline trigger and is not compatible with overlay slot."
+        }
+        return ""
+    }
+    if brick_id == "FpDownloadProgress" {
+        if slot == "overlay" {
+            return "FpDownloadProgress is an inline bar and is not compatible with overlay slot."
+        }
+        return ""
+    }
+    if brick_id == "FpDownloadList" {
+        if slot == "toolbar" {
+            return "FpDownloadList requires vertical list height and cannot fit in toolbar slot."
+        }
+        if slot == "overlay" {
+            return "FpDownloadList is a multi-row queue and cannot fit in overlay slot."
+        }
+        if slot == "sidebar" && state_mode == "full" {
+            return "Full table FpDownloadList requires main slot width; switch to compact or move to main."
+        }
+        return ""
+    }
+    if brick_id == "FpLookupPanel" {
+        if slot == "toolbar" {
+            return "FpLookupPanel requires multi-line panel height and cannot fit in toolbar slot."
+        }
+        return ""
+    }
+    return ""
+}

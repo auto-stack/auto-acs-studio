@@ -157,13 +157,19 @@ def _copy_clean_install_bundle(dst: Path) -> Path:
     shutil.copytree(REPO_ROOT / "src", dst / "src")
     shutil.copytree(REPO_ROOT / "vendor", dst / "vendor")
     shutil.copytree(REPO_ROOT / "resources", dst / "resources")
+    # Mirror sibling locked FeaturePack component packages next to clean_root
+    for sib in ("auto-get", "auto-lookup"):
+        src_comp = REPO_ROOT.parent / sib / "src" / "front" / "components"
+        dst_comp = dst.parent / sib / "src" / "front" / "components"
+        if src_comp.is_dir() and not dst_comp.exists():
+            shutil.copytree(src_comp, dst_comp)
     return dst
 
 
 class TestStudioBoot(unittest.TestCase):
     """V-01: Clean install bundle, offline boot, pac metadata, theme toggle, restart, zero daemons, Vue parity."""
 
-    def test_v01_clean_offline_boot_theme_restart_and_vue_parity(self):
+    def test_v01a_clean_offline_boot_theme_and_restart(self):
         # 1. Verify pac.at identity & zero business daemon
         pac = (REPO_ROOT / "pac.at").read_text(encoding="utf-8")
         self.assertIn('name: "acs-studio"', pac)
@@ -184,8 +190,8 @@ class TestStudioBoot(unittest.TestCase):
             wl = get_wayland()
             _, _, _, ev1 = wl.run_window(
                 app_root=clean_root,
-                script="6:send:0:ToggleDark",
-                hold_ms=3000,
+                script="3:send:0:ToggleDark",
+                hold_ms=2500,
                 min_frames=2,
             )
             st1 = parse_state_map(ev1)
@@ -198,14 +204,16 @@ class TestStudioBoot(unittest.TestCase):
             self.assertEqual(st1["st_user_open_count"], 0)
 
             # Boot #2: clean restart restores default dark theme & bundled catalog
-            _, _, _, ev2 = wl.run_window(app_root=clean_root, hold_ms=3000, min_frames=2)
+            _, _, _, ev2 = wl.run_window(app_root=clean_root, hold_ms=2500, min_frames=2)
             st2 = parse_state_map(ev2)
             self.assertEqual(st2["st_catalog_status"], "ok")
             self.assertIs(st2["dark_mode"], True)
             self.assertEqual(st2["st_total_count"], 11)
             self.assertEqual(st2["st_user_open_count"], 0)
 
-            # 3. Vue track gen-vue parity on clean bundle (without modifying repo working tree)
+    def test_v01b_clean_bundle_vue_codegen_parity(self):
+        with tempfile.TemporaryDirectory(prefix="acs-clean-vue-") as td:
+            clean_root = _copy_clean_install_bundle(Path(td) / "acs-studio")
             tool = resolve_auto_ui_tool()
             gen_proc = subprocess.run(
                 [str(tool), "gen-vue", str(clean_root)],

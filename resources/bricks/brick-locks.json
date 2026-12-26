@@ -1,0 +1,107 @@
+{
+  "schema": "acs.bricks.lock/1",
+  "catalog_version": "0.6.0-rc1",
+  "packages": [
+    {
+      "dep_name": "downloadsfp",
+      "package_name": "fpack",
+      "namespace": "downloads",
+      "version": "0.1.0",
+      "source_repo": "auto-stack/auto-get",
+      "source_commit": "0b49579",
+      "relative_path": "../auto-get/src/front/components",
+      "host_contracts": ["back.api:FpTaskView"],
+      "exports": [
+        {
+          "symbol": "FpDownloadButton",
+          "file": "fp_download_button.at",
+          "capability_key": "downloads",
+          "kind": "real_export",
+          "allowed_slots": ["toolbar", "main", "sidebar"],
+          "states": ["compact", "full", "empty", "busy", "failed", "readonly"]
+        },
+        {
+          "symbol": "FpDownloadProgress",
+          "file": "fp_download_progress.at",
+          "capability_key": "downloads",
+          "kind": "real_export",
+          "allowed_slots": ["toolbar", "main", "sidebar"],
+          "states": ["compact", "full", "empty", "busy", "failed", "readonly"]
+        },
+        {
+          "symbol": "FpDownloadList",
+          "file": "fp_download_list.at",
+          "capability_key": "downloads",
+          "kind": "real_export",
+          "allowed_slots": ["main", "sidebar"],
+          "full_table_slots": ["main"],
+          "states": ["compact", "full", "empty", "busy", "failed", "readonly"]
+        }
+      ]
+    },
+    {
+      "dep_name": "lookupfp",
+      "package_name": "fpack",
+      "namespace": "lookup",
+      "version": "0.1.0",
+      "source_repo": "auto-stack/auto-lookup",
+      "source_commit": "536787c",
+      "relative_path": "../auto-lookup/src/front/components",
+      "host_contracts": [],
+      "exports": [
+        {
+          "symbol": "FpLookupPanel",
+          "file": "fp_lookup_panel.at",
+          "capability_key": "quick-lookup",
+          "kind": "real_export",
+          "allowed_slots": ["main", "sidebar", "overlay"],
+          "states": ["compact", "full", "empty", "busy", "failed", "readonly"]
+        }
+      ]
+    }
+  ],
+  "prop_variants": [
+    {
+      "id": "downloads.list.compact",
+      "base_symbol": "FpDownloadList",
+      "dep_name": "downloadsfp",
+      "kind": "prop_variant",
+      "description": "Compact card layout (compact=true) suitable for sidebar or main slot."
+    },
+    {
+      "id": "downloads.list.table",
+      "base_symbol": "FpDownloadList",
+      "dep_name": "downloadsfp",
+      "kind": "prop_variant",
+      "description": "Full queue table layout (compact=false) requiring main slot width."
+    },
+    {
+      "id": "lookup.panel.en_zh",
+      "base_symbol": "FpLookupPanel",
+      "dep_name": "lookupfp",
+      "kind": "prop_variant",
+      "description": "English-Chinese lookup source preset (source='en-zh')."
+    },
+    {
+      "id": "lookup.panel.zh_ref",
+      "base_symbol": "FpLookupPanel",
+      "dep_name": "lookupfp",
+      "kind": "prop_variant",
+      "description": "Classical Chinese reference preset (source='zh-reference')."
+    }
+  ],
+  "schematic_placeholders": [
+    {
+      "id": "notifications.banner.schematic",
+      "capability_key": "notifications",
+      "kind": "schematic_placeholder",
+      "reason": "No embeddable UI Brick exported in v0.6; schematic placeholder only (never replaces a real Brick)."
+    },
+    {
+      "id": "screenshots.capture.schematic",
+      "capability_key": "screenshots",
+      "kind": "schematic_placeholder",
+      "reason": "Platform-mediated capture flow; schematic placeholder only in v0.6."
+    }
+  ]
+}

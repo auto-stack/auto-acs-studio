@@ -29,6 +29,14 @@ dep stylekit {
     path: "vendor/stylekit"
 }
 
+dep downloadsfp {
+    path: "../auto-get/src/front/components"
+}
+
+dep lookupfp {
+    path: "../auto-lookup/src/front/components"
+}
+
 pacs {
     id: "auto-acs-studio"
     title: "ACS Studio"

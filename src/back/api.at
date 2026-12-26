@@ -443,3 +443,438 @@ fn impl_load_guides(expected_version str) GuidesLoadResult {
 pub fn acs_load_guides(expected_version str) GuidesLoadResult {
     return impl_load_guides(expected_version)
 }
+
+// ── PLAN-003 (ACS-18A): Real Brick host contract, lock verification & sample adapter ──
+
+pub type FpTaskView = {
+    task_id: str
+    file_name: str
+    source_app_id: str
+    source_app_name: str
+    host_domain: str
+    save_dir: str
+    managed_target: str
+    state: str
+    state_label: str
+    bytes_written: int
+    total_bytes: int
+    progress_pct: int
+    indeterminate: bool
+    size_label: str
+    speed_label: str
+    eta_label: str
+    version: int
+    error_code: str
+    error_message: str
+    can_pause: bool
+    can_resume: bool
+    can_cancel: bool
+    can_retry: bool
+    can_open_dir: bool
+    primary_action: str
+    primary_label: str
+    action_payload: str
+}
+
+pub type BrickLockResult = {
+    ok: bool
+    status: str
+    error_code: str
+    error_message: str
+    verified_packages: str
+    verified_exports: str
+    raw_json: str
+}
+
+fn impl_verify_brick_locks() BrickLockResult {
+    let custom str = Env.get("ACS_STUDIO_BRICK_LOCKS_PATH")
+    if impl_has_traversal(custom) {
+        return BrickLockResult {
+            ok: false,
+            status: "invalid_path",
+            error_code: "BRICK_LOCK_PATH_INVALID",
+            error_message: "Rejected brick locks path containing traversal.",
+            verified_packages: "",
+            verified_exports: "",
+            raw_json: ""
+        }
+    }
+    var lock_path str = "resources/bricks/brick-locks.json"
+    if custom != "" {
+        lock_path = custom
+    }
+    if !File.exists(lock_path) || !lock_path.ends_with(".json") {
+        return BrickLockResult {
+            ok: false,
+            status: "missing",
+            error_code: "BRICK_LOCK_MISSING",
+            error_message: "Brick lock manifest not found: " + lock_path,
+            verified_packages: "",
+            verified_exports: "",
+            raw_json: ""
+        }
+    }
+    var raw str = ""
+    var ok_read bool = true
+    try {
+        raw = File.read_text(lock_path)
+    } catch {
+        ok_read = false
+    }
+    if !ok_read || raw == "" || json.type_of(raw) != "object" {
+        return BrickLockResult {
+            ok: false,
+            status: "corrupted",
+            error_code: "BRICK_LOCK_CORRUPTED",
+            error_message: "Brick lock manifest is malformed JSON.",
+            verified_packages: "",
+            verified_exports: "",
+            raw_json: ""
+        }
+    }
+    let schema_raw str = json.get(raw, "schema")
+    let pkgs_raw str = json.get(raw, "packages")
+    if json.type_of(schema_raw) != "string" || impl_unquote(schema_raw) != "acs.bricks.lock/1" || json.type_of(pkgs_raw) != "array" {
+        return BrickLockResult {
+            ok: false,
+            status: "corrupted",
+            error_code: "BRICK_LOCK_SCHEMA_INVALID",
+            error_message: "Unsupported brick lock schema; expected acs.bricks.lock/1.",
+            verified_packages: "",
+            verified_exports: "",
+            raw_json: ""
+        }
+    }
+    let pkg_len int = json.len(pkgs_raw)
+    if pkg_len < 2 {
+        return BrickLockResult {
+            ok: false,
+            status: "missing",
+            error_code: "BRICK_PACKAGE_MISSING",
+            error_message: "Expected at least 2 locked real Brick packages (downloadsfp, lookupfp).",
+            verified_packages: "",
+            verified_exports: "",
+            raw_json: ""
+        }
+    }
+
+    var seen_namespaces str = "|"
+    var seen_deps str = "|"
+    var verified_pkgs str = ""
+    var verified_syms str = ""
+    var pi int = 0
+    while pi < pkg_len {
+        let p_raw str = json.get_at(pkgs_raw, pi)
+        let dep_name str = impl_unquote(json.get(p_raw, "dep_name"))
+        let pkg_name str = impl_unquote(json.get(p_raw, "package_name"))
+        let ns str = impl_unquote(json.get(p_raw, "namespace"))
+        let ver str = impl_unquote(json.get(p_raw, "version"))
+        let rel_path str = impl_unquote(json.get(p_raw, "relative_path"))
+        let exps_raw str = json.get(p_raw, "exports")
+        if dep_name == "" || pkg_name == "" || ns == "" || ver == "" || rel_path == "" || json.type_of(exps_raw) != "array" {
+            return BrickLockResult {
+                ok: false,
+                status: "corrupted",
+                error_code: "BRICK_LOCK_SCHEMA_INVALID",
+                error_message: "Locked package entry missing required metadata fields.",
+                verified_packages: "",
+                verified_exports: "",
+                raw_json: ""
+            }
+        }
+        let ns_tok str = "|" + ns + "|"
+        let dep_tok str = "|" + dep_name + "|"
+        if seen_namespaces.contains(ns_tok) || seen_deps.contains(dep_tok) {
+            return BrickLockResult {
+                ok: false,
+                status: "conflict",
+                error_code: "BRICK_SHADOW_CONFLICT",
+                error_message: "Duplicate package dep_name or namespace detected: " + dep_name + " / " + ns,
+                verified_packages: "",
+                verified_exports: "",
+                raw_json: ""
+            }
+        }
+        seen_namespaces = seen_namespaces + ns + "|"
+        seen_deps = seen_deps + dep_name + "|"
+
+        let pkg_at_path str = rel_path + "/package.at"
+        if !File.exists(pkg_at_path) {
+            return BrickLockResult {
+                ok: false,
+                status: "missing",
+                error_code: "BRICK_PACKAGE_MISSING",
+                error_message: "Locked component package.at not found at " + pkg_at_path,
+                verified_packages: "",
+                verified_exports: "",
+                raw_json: ""
+            }
+        }
+        var pkg_text str = ""
+        try {
+            pkg_text = File.read_text(pkg_at_path)
+        } catch {
+            pkg_text = ""
+        }
+        if !pkg_text.contains("name: \"" + pkg_name + "\"") || !pkg_text.contains("namespace: \"" + ns + "\"") {
+            return BrickLockResult {
+                ok: false,
+                status: "conflict",
+                error_code: "BRICK_SHADOW_CONFLICT",
+                error_message: "Package identity mismatch in " + pkg_at_path + " (expected " + pkg_name + "/" + ns + ").",
+                verified_packages: "",
+                verified_exports: "",
+                raw_json: ""
+            }
+        }
+        if !pkg_text.contains("version: \"" + ver + "\"") {
+            return BrickLockResult {
+                ok: false,
+                status: "version_mismatch",
+                error_code: "BRICK_VERSION_MISMATCH",
+                error_message: "Package version mismatch for " + dep_name + ": lock expects " + ver,
+                verified_packages: "",
+                verified_exports: "",
+                raw_json: ""
+            }
+        }
+
+        let exp_len int = json.len(exps_raw)
+        var ei int = 0
+        while ei < exp_len {
+            let e_raw str = json.get_at(exps_raw, ei)
+            let sym str = impl_unquote(json.get(e_raw, "symbol"))
+            let efile str = impl_unquote(json.get(e_raw, "file"))
+            if !File.exists(rel_path + "/" + efile) {
+                return BrickLockResult {
+                    ok: false,
+                    status: "missing",
+                    error_code: "BRICK_EXPORT_MISSING",
+                    error_message: "Locked export source missing: " + rel_path + "/" + efile,
+                    verified_packages: "",
+                    verified_exports: "",
+                    raw_json: ""
+                }
+            }
+            if verified_syms != "" { verified_syms = verified_syms + "," }
+            verified_syms = verified_syms + dep_name + ":" + sym
+            ei = ei + 1
+        }
+        let hc_raw str = json.get(p_raw, "host_contracts")
+        if json.type_of(hc_raw) == "array" {
+            let hc_len int = json.len(hc_raw)
+            var hi int = 0
+            while hi < hc_len {
+                let hc str = impl_unquote(json.get_at(hc_raw, hi))
+                if hc == "back.api:FpTaskView" {
+                    var api_src str = ""
+                    try {
+                        api_src = File.read_text("src/back/api.at")
+                    } catch {
+                        api_src = ""
+                    }
+                    if !api_src.contains("pub type FpTaskView") || !api_src.contains("task_id: str") || !api_src.contains("action_payload: str") {
+                        return BrickLockResult {
+                            ok: false,
+                            status: "contract_missing",
+                            error_code: "BRICK_CONTRACT_MISSING",
+                            error_message: "Required host contract back.api:FpTaskView is missing from src/back/api.at.",
+                            verified_packages: "",
+                            verified_exports: "",
+                            raw_json: ""
+                        }
+                    }
+                }
+                hi = hi + 1
+            }
+        }
+        if verified_pkgs != "" { verified_pkgs = verified_pkgs + "," }
+        verified_pkgs = verified_pkgs + dep_name + "(" + pkg_name + "@" + ver + "/ns:" + ns + ")"
+        pi = pi + 1
+    }
+
+    return BrickLockResult {
+        ok: true,
+        status: "ok",
+        error_code: "",
+        error_message: "",
+        verified_packages: verified_pkgs,
+        verified_exports: verified_syms,
+        raw_json: raw
+    }
+}
+
+#[api(method = "POST", path = "/api/acs/verify-brick-locks")]
+pub fn acs_verify_brick_locks() BrickLockResult {
+    return impl_verify_brick_locks()
+}
+
+fn impl_sample_download_tasks(preset str) []FpTaskView {
+    if preset == "empty" {
+        return []
+    }
+    if preset == "failed" {
+        return [
+            FpTaskView {
+                task_id: "sample-dl-fail-1",
+                file_name: "autoos-sdk-0.6.0-arm64.tar.zst",
+                source_app_id: "acs-studio",
+                source_app_name: "ACS Studio (Simulated)",
+                host_domain: "samples.autoos.local",
+                save_dir: "<sample-downloads>",
+                managed_target: "sample://downloads/sdk",
+                state: "failed",
+                state_label: "失败（模拟）",
+                bytes_written: 56623104,
+                total_bytes: 134217728,
+                progress_pct: 42,
+                indeterminate: false,
+                size_label: "54.0 MB / 128 MB",
+                speed_label: "",
+                eta_label: "",
+                version: 3,
+                error_code: "CHECKSUM_MISMATCH",
+                error_message: "Simulated checksum mismatch (zero network)",
+                can_pause: false,
+                can_resume: false,
+                can_cancel: true,
+                can_retry: true,
+                can_open_dir: false,
+                primary_action: "retry",
+                primary_label: "重试",
+                action_payload: "retry:sample-dl-fail-1"
+            }
+        ]
+    }
+    if preset == "busy" {
+        return [
+            FpTaskView {
+                task_id: "sample-dl-busy-1",
+                file_name: "autoos-runtime-0.6.0-rc1.pkg",
+                source_app_id: "acs-studio",
+                source_app_name: "ACS Studio (Simulated)",
+                host_domain: "samples.autoos.local",
+                save_dir: "<sample-downloads>",
+                managed_target: "sample://downloads/runtime",
+                state: "resolving",
+                state_label: "解析中（模拟）",
+                bytes_written: 0,
+                total_bytes: 67108864,
+                progress_pct: 0,
+                indeterminate: true,
+                size_label: "等待解析",
+                speed_label: "连接中...",
+                eta_label: "—",
+                version: 1,
+                error_code: "",
+                error_message: "",
+                can_pause: false,
+                can_resume: false,
+                can_cancel: true,
+                can_retry: false,
+                can_open_dir: false,
+                primary_action: "cancel",
+                primary_label: "取消",
+                action_payload: "cancel:sample-dl-busy-1"
+            }
+        ]
+    }
+    if preset == "readonly" {
+        return [
+            FpTaskView {
+                task_id: "sample-dl-ro-1",
+                file_name: "acs-catalog-0.6.0-rc1.json",
+                source_app_id: "acs-studio",
+                source_app_name: "ACS Studio (Simulated)",
+                host_domain: "samples.autoos.local",
+                save_dir: "<sample-downloads>",
+                managed_target: "sample://downloads/catalog",
+                state: "completed",
+                state_label: "已完成（只读）",
+                bytes_written: 4194304,
+                total_bytes: 4194304,
+                progress_pct: 100,
+                indeterminate: false,
+                size_label: "4.0 MB",
+                speed_label: "",
+                eta_label: "",
+                version: 2,
+                error_code: "",
+                error_message: "",
+                can_pause: false,
+                can_resume: false,
+                can_cancel: false,
+                can_retry: false,
+                can_open_dir: false,
+                primary_action: "",
+                primary_label: "",
+                action_payload: ""
+            }
+        ]
+    }
+    return [
+        FpTaskView {
+            task_id: "sample-dl-1",
+            file_name: "autoos-fonts-0.6.0.tar.zst",
+            source_app_id: "acs-studio",
+            source_app_name: "ACS Studio (Simulated)",
+            host_domain: "samples.autoos.local",
+            save_dir: "<sample-downloads>",
+            managed_target: "sample://downloads/fonts",
+            state: "running",
+            state_label: "下载中（模拟）",
+            bytes_written: 60817408,
+            total_bytes: 134217728,
+            progress_pct: 45,
+            indeterminate: false,
+            size_label: "58.0 MB / 128 MB",
+            speed_label: "14.2 MB/s",
+            eta_label: "5s",
+            version: 4,
+            error_code: "",
+            error_message: "",
+            can_pause: true,
+            can_resume: false,
+            can_cancel: true,
+            can_retry: false,
+            can_open_dir: false,
+            primary_action: "pause",
+            primary_label: "暂停",
+            action_payload: "pause:sample-dl-1"
+        },
+        FpTaskView {
+            task_id: "sample-dl-2",
+            file_name: "autoos-icons-0.6.0.zip",
+            source_app_id: "acs-studio",
+            source_app_name: "ACS Studio (Simulated)",
+            host_domain: "samples.autoos.local",
+            save_dir: "<sample-downloads>",
+            managed_target: "sample://downloads/icons",
+            state: "completed",
+            state_label: "已完成（模拟）",
+            bytes_written: 12582912,
+            total_bytes: 12582912,
+            progress_pct: 100,
+            indeterminate: false,
+            size_label: "12.0 MB",
+            speed_label: "",
+            eta_label: "",
+            version: 6,
+            error_code: "",
+            error_message: "",
+            can_pause: false,
+            can_resume: false,
+            can_cancel: false,
+            can_retry: false,
+            can_open_dir: true,
+            primary_action: "reveal",
+            primary_label: "定位",
+            action_payload: "reveal:sample-dl-2"
+        }
+    ]
+}
+
+#[api(method = "POST", path = "/api/acs/sample-download-tasks")]
+pub fn acs_sample_download_tasks(preset str) []FpTaskView {
+    return impl_sample_download_tasks(preset)
+}

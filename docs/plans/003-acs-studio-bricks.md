@@ -1,7 +1,7 @@
 ---
 roadmap_id: ACS-18A
 plan_id: PLAN-003
-status: drafting
+status: execution_done
 feature_name: acs-studio-bricks
 author: [Codex]
 created_at: 2026-12-26
@@ -10,10 +10,10 @@ plan_revision: 1
 lead_repo: auto-acs-studio
 depends_on: ["auto-acs-studio/PLAN-002"]
 supersedes_spec_components: []
-new_spec_components: []
-touched_goals: []
+new_spec_components: ["docs/specs/acs-studio/bricks.md"]
+touched_goals: ["ACS-18A"]
 affects: [auto-acs-studio/bricks]
-current_step: 0
+current_step: 3
 total_steps: 3
 ---
 
@@ -80,9 +80,9 @@ work 逐项提交验证结果，review 独立复核，merge 按冻结提交确�
 
 ## 8. 执行步骤
 
-- [ ] T-01 · owner_stage: work · 依赖 §4 · 在 `pac.at` 固定两套实际依赖，在 `src/back/api.at` 核对并适配 `FpTaskView` 的字段及样本转换，新增 `src/front/bricks/registry.at` 及 `tests/studio_bricks.py`，先做同窗挂载实验。V-01 / AC-01
-- [ ] T-02 · owner_stage: work · 依赖 T-01 · 新增 `src/front/bricks/preview.at`、`src/front/bricks/samples.at`，接入属性、样本回调、生命周期与拒绝访问的断言。V-02 / AC-02
-- [ ] T-03 · owner_stage: work · 依赖 T-02 · 新增 `src/front/pages/composer.at` 和 `src/front/bricks/layout.at`，实现布局、焦点、撤销与可存储实例模型，交给 ACS-18B。V-03 / AC-03
+- [x] T-01 · owner_stage: work · 依赖 §4 · 在 `pac.at` 固定两套实际依赖，在 `src/back/api.at` 核对并适配 `FpTaskView` 的字段及样本转换，新增 `src/front/bricks/registry.at` 及 `tests/studio_bricks.py`，先做同窗挂载实验。V-01 / AC-01
+- [x] T-02 · owner_stage: work · 依赖 T-01 · 新增 `src/front/bricks/preview.at`、`src/front/bricks/samples.at`，接入属性、样本回调、生命周期与拒绝访问的断言。V-02 / AC-02
+- [x] T-03 · owner_stage: work · 依赖 T-02 · 新增 `src/front/pages/composer.at` 和 `src/front/bricks/layout.at`，实现布局、焦点、撤销与可存储实例模型，交给 ACS-18B。V-03 / AC-03
 
 独立复审者按 §6 重放正反例并核对原始证据。合入负责人锁定输入、核查受影响消费者和回退路径，再回填 §9。跨仓变更分别保留各仓提交与互链。
 
@@ -90,6 +90,7 @@ work 逐项提交验证结果，review 独立复核，merge 按冻结提交确�
 
 - 2026-12-25 · [原始范围与验收基线](https://github.com/auto-stack/auto-os/blob/6954e4909f99ecd58504c6b84e98fceae88d5820/docs/plans/acs-studio/ACS-18A-bricks.md)，2026-12-26 按 §4 交接稿转入本仓，保留三项任务与正反例。
 - 2026-12-26 · `stage: new` · `plan_id: PLAN-003` · `roadmap_id: ACS-18A` · `plan_revision: 1` · `outcome: pass` · `next: 待 auto-acs-studio/PLAN-002 交付并获实施授权后进入 work T-01`。仅完成正式立项，未执行、未复审、未发行。
+- 2026-12-26 · `stage: work` · `plan_id: PLAN-003` · `roadmap_id: ACS-18A` · `plan_revision: 1` · `outcome: execution_done` · 完成 T-01～T-03 与 SD-01（`docs/specs/acs-studio/bricks.md`）。在 `pac.at` 同时固定 `downloadsfp`（`auto-get@0b49579`）与 `lookupfp`（`auto-lookup@536787c`），于 `src/back/api.at` 落地 27 字段 `FpTaskView`、锁定校验 `acs_verify_brick_locks` 与样本适配器 `acs_sample_download_tasks`，交付 `resources/bricks/brick-locks.json`、`src/front/bricks/{registry,samples,preview,layout}.at`、`src/front/pages/composer.at` 与 `tests/studio_bricks.py`。实测：`tests/studio_bricks.py --case all` 11/11 PASS（0 overruns）、`tests/studio_window.py --case boot` PASS、`audit_autoui.py` 0 死样式 / 0 重复内联样式。`next: review`。
 
 ## 10. 待澄清事项
 

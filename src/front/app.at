@@ -5,6 +5,7 @@ use store: StudioStore
 use pages.gallery: GalleryPage
 use pages.detail: DetailPage
 use pages.guides: GuidesPage
+use pages.composer: ComposerPage
 use navigation: NavStatusBar
 use stylekit.styles: caption_text
 
@@ -35,7 +36,22 @@ widget App {
         HandleNavPacket(str),
         HandleOverlayPacket(str),
         HandleDraft(str),
-        HandleDismissNotice
+        HandleDismissNotice,
+        HandleComposerAdd(str),
+        HandleComposerSetBinding(str),
+        HandleComposerSelect(str),
+        HandleComposerNext,
+        HandleComposerPrev,
+        HandleComposerState(str),
+        HandleComposerReplace(str),
+        HandleComposerMoveSlot(str),
+        HandleComposerMoveUp,
+        HandleComposerMoveDown,
+        HandleComposerReqDelete,
+        HandleComposerConfirmDelete,
+        HandleComposerUndo,
+        HandleComposerClose,
+        HandleBrickEvent(str)
     }
 
     model {
@@ -121,6 +137,36 @@ widget App {
                                     on_mode: .HandleGuideMode,
                                     on_copy: .HandleCopyGuide
                                 }
+                            }
+                        }
+                        if .store.detail_tab == "bricks" {
+                            ComposerPage {
+                                lock_status: .store.brick_lock_status,
+                                lock_error: .store.brick_lock_error,
+                                verified_packages: .store.brick_verified_packages,
+                                instances: .store.brick_instances,
+                                selected_instance_id: .store.brick_selected_id,
+                                selected_state_mode: .store.brick_state_mode,
+                                active_subscriptions: .store.brick_active_subs,
+                                stale_dropped: .store.brick_stale_dropped,
+                                layout_error: .store.brick_layout_error,
+                                delete_warning: .store.brick_delete_warning,
+                                undo_depth: .store.brick_undo_stack.len(),
+                                download_tasks: .store.brick_download_tasks,
+                                narrow_mode: .store.narrow_mode,
+                                on_add_brick: .HandleComposerAdd,
+                                on_select_instance: .HandleComposerSelect,
+                                on_focus_next: .HandleComposerNext,
+                                on_focus_prev: .HandleComposerPrev,
+                                on_set_state: .HandleComposerState,
+                                on_move_slot: .HandleComposerMoveSlot,
+                                on_move_up: .HandleComposerMoveUp,
+                                on_move_down: .HandleComposerMoveDown,
+                                on_request_delete: .HandleComposerReqDelete,
+                                on_confirm_delete: .HandleComposerConfirmDelete,
+                                on_undo: .HandleComposerUndo,
+                                on_close_preview: .HandleComposerClose,
+                                on_brick_event: .HandleBrickEvent
                             }
                         }
                     } else {
@@ -221,6 +267,36 @@ widget App {
                                 }
                             }
                         }
+                        if .store.detail_tab == "bricks" {
+                            ComposerPage {
+                                lock_status: .store.brick_lock_status,
+                                lock_error: .store.brick_lock_error,
+                                verified_packages: .store.brick_verified_packages,
+                                instances: .store.brick_instances,
+                                selected_instance_id: .store.brick_selected_id,
+                                selected_state_mode: .store.brick_state_mode,
+                                active_subscriptions: .store.brick_active_subs,
+                                stale_dropped: .store.brick_stale_dropped,
+                                layout_error: .store.brick_layout_error,
+                                delete_warning: .store.brick_delete_warning,
+                                undo_depth: .store.brick_undo_stack.len(),
+                                download_tasks: .store.brick_download_tasks,
+                                narrow_mode: .store.narrow_mode,
+                                on_add_brick: .HandleComposerAdd,
+                                on_select_instance: .HandleComposerSelect,
+                                on_focus_next: .HandleComposerNext,
+                                on_focus_prev: .HandleComposerPrev,
+                                on_set_state: .HandleComposerState,
+                                on_move_slot: .HandleComposerMoveSlot,
+                                on_move_up: .HandleComposerMoveUp,
+                                on_move_down: .HandleComposerMoveDown,
+                                on_request_delete: .HandleComposerReqDelete,
+                                on_confirm_delete: .HandleComposerConfirmDelete,
+                                on_undo: .HandleComposerUndo,
+                                on_close_preview: .HandleComposerClose,
+                                on_brick_event: .HandleBrickEvent
+                            }
+                        }
                     }
                 }
             }
@@ -229,6 +305,7 @@ widget App {
 
     on {
         .Init -> {
+            StudioStore.LoadBrickLocks()
             StudioStore.LoadCatalog("0.6.0-rc1")
             StudioStore.LoadGuides("0.6.0-rc1")
         }
@@ -277,5 +354,20 @@ widget App {
         .HandleOverlayPacket(pkt) -> { StudioStore.ApplyOverlayPacket(pkt) }
         .HandleDraft(txt) -> { StudioStore.SetDraft(txt) }
         .HandleDismissNotice -> { StudioStore.DismissNotice() }
+        .HandleComposerAdd(b) -> { StudioStore.ComposerAdd(b) }
+        .HandleComposerSetBinding(s) -> { StudioStore.ComposerSetBinding(s) }
+        .HandleComposerSelect(id) -> { StudioStore.ComposerSelect(id) }
+        .HandleComposerNext -> { StudioStore.ComposerFocusNext() }
+        .HandleComposerPrev -> { StudioStore.ComposerFocusPrev() }
+        .HandleComposerState(st) -> { StudioStore.ComposerSetState(st) }
+        .HandleComposerReplace(b) -> { StudioStore.ComposerReplaceBrick(b) }
+        .HandleComposerMoveSlot(sl) -> { StudioStore.ComposerMoveSlot(sl) }
+        .HandleComposerMoveUp -> { StudioStore.ComposerMoveUp() }
+        .HandleComposerMoveDown -> { StudioStore.ComposerMoveDown() }
+        .HandleComposerReqDelete -> { StudioStore.ComposerRequestDelete() }
+        .HandleComposerConfirmDelete -> { StudioStore.ComposerConfirmDelete() }
+        .HandleComposerUndo -> { StudioStore.ComposerUndo() }
+        .HandleComposerClose -> { StudioStore.ComposerClosePreview() }
+        .HandleBrickEvent(pkt) -> { StudioStore.HandleBrickEvent(pkt) }
     }
 }

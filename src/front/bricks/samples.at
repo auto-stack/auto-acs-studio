@@ -1,0 +1,115 @@
+// src/front/bricks/samples.at — Pure synthetic sample datasets for real Fp* Bricks (PLAN-003 T-02).
+//
+// Zero network calls, zero daemon calls, zero host filesystem writes.
+
+pub fn sample_button_label(state_mode str, event_count int) str {
+    if state_mode == "busy" { return "Submitting Sample..." }
+    if state_mode == "failed" { return "Retry Sample Download" }
+    if state_mode == "readonly" { return "Download (Read-Only)" }
+    if state_mode == "empty" { return "Start First Sample" }
+    if event_count > 0 {
+        return f"Sample Download (${event_count})"
+    }
+    return "Download Sample Asset"
+}
+
+pub fn sample_button_disabled(state_mode str) bool {
+    return state_mode == "busy" || state_mode == "readonly"
+}
+
+pub fn sample_progress_state(state_mode str) str {
+    if state_mode == "busy" { return "resolving" }
+    if state_mode == "failed" { return "failed" }
+    if state_mode == "empty" { return "queued" }
+    if state_mode == "readonly" { return "completed" }
+    return "running"
+}
+
+pub fn sample_progress_pct(state_mode str, event_count int) int {
+    if state_mode == "empty" { return 0 }
+    if state_mode == "failed" { return 42 }
+    if state_mode == "readonly" { return 100 }
+    if state_mode == "busy" { return 18 }
+    let base int = 45 + (event_count * 15)
+    if base > 100 { return 100 }
+    return base
+}
+
+pub fn sample_progress_indeterminate(state_mode str) bool {
+    return state_mode == "busy"
+}
+
+pub fn sample_progress_bytes(state_mode str) str {
+    if state_mode == "empty" { return "0 MB / 128 MB (Sample)" }
+    if state_mode == "busy" { return "Resolving mirror (Sample)" }
+    if state_mode == "failed" { return "54 MB / 128 MB · checksum_mismatch" }
+    if state_mode == "readonly" { return "128 MB / 128 MB · Verified" }
+    return "58 MB / 128 MB (Sample)"
+}
+
+pub fn sample_progress_speed(state_mode str) str {
+    if state_mode == "empty" || state_mode == "failed" || state_mode == "readonly" { return "" }
+    if state_mode == "busy" { return "connecting..." }
+    return "14.2 MB/s (Simulated)"
+}
+
+pub fn sample_lookup_state(state_mode str) str {
+    if state_mode == "empty" { return "idle" }
+    if state_mode == "busy" { return "loading" }
+    if state_mode == "failed" { return "source_unavailable" }
+    return "ready"
+}
+
+pub fn sample_lookup_status(state_mode str, query str) str {
+    if state_mode == "empty" { return "Simulated lookup idle — enter a word to test callback." }
+    if state_mode == "busy" { return "Simulated lookup in progress..." }
+    if state_mode == "failed" { return "Simulated error: source_unavailable (offline fixture)" }
+    if query == "notfound" || query == "zzz" {
+        return "Simulated not_found: no entry matched '" + query + "'"
+    }
+    if state_mode == "readonly" {
+        return "Simulated read-only lookup fixture"
+    }
+    return "Simulated offline lookup result (zero network)"
+}
+
+pub fn sample_lookup_items(state_mode str, source str, query str) List {
+    if state_mode == "empty" || state_mode == "busy" || state_mode == "failed" {
+        return []
+    }
+    if query == "notfound" || query == "zzz" {
+        return []
+    }
+    if source == "zh-reference" {
+        return [
+            {
+                head: "学而时习之",
+                codepoint: "U+5B66",
+                pos: "古文",
+                lemma_tag: "论语·学而",
+                reading: "xué ér shí xí zhī",
+                sentence: "子曰：学而时习之，不亦说乎？",
+                gloss: "【模拟释义】学习之后按时温习实践，不是很令人愉悦吗。",
+                variants: "说(yuè) 通 悦",
+                cite: "Simulated Fixture · zh-reference@0.6.0-rc1"
+            }
+        ]
+    }
+    var head str = "capability"
+    if query != "" {
+        head = query
+    }
+    return [
+        {
+            head: head,
+            codepoint: "",
+            pos: "n.",
+            lemma_tag: "ACS Sample",
+            reading: "/ˌkeɪpəˈbɪləti/",
+            sentence: "AutoOS exposes system capabilities across five integration modes.",
+            gloss: "[Simulated] A discoverable OS capability backed by a versioned contract.",
+            variants: "capabilities (pl.)",
+            cite: "Simulated Fixture · en-zh@0.6.0-rc1"
+        }
+    ]
+}

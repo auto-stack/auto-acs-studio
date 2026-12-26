@@ -1,0 +1,222 @@
+// src/front/pages/composer.at — Keyboard-complete Brick Preview & Page Composer (PLAN-003 T-02/T-03).
+//
+// Zero HTML5 drag-and-drop dependency: every add, focus, slot-move, reorder, delete-warning,
+// confirm-delete, undo, and state switch works via both keyboard messages and pointer buttons.
+
+use bricks.preview: BrickInstanceView, BrickPreviewBanner
+use stylekit.styles: caption_text
+
+style toolbar_card = "w-full flex flex-col gap-2 p-3 rounded-xl border border-border bg-card"
+style btn_row = "w-full flex flex-row flex-wrap items-center gap-1.5"
+style ctrl_btn = "px-2.5 py-1 rounded-md text-xs font-medium border border-border bg-background text-foreground hover:bg-accent cursor-pointer"
+style ctrl_btn_active = "px-2.5 py-1 rounded-md text-xs font-medium bg-primary text-primary-foreground cursor-pointer"
+style danger_btn = "px-2.5 py-1 rounded-md text-xs font-medium border border-destructive/40 bg-destructive/10 text-destructive cursor-pointer"
+style slot_section = "w-full flex flex-col gap-2 p-3 rounded-xl border border-dashed border-border bg-muted/20"
+style slot_title = "text-xs font-semibold text-muted-foreground"
+style warn_box = "w-full flex flex-row flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg border border-warning/40 bg-warning/10"
+style err_box = "w-full px-3 py-2 rounded-lg border border-destructive/40 bg-destructive/10 text-xs text-destructive"
+
+widget ComposerPage (lock_status: str, lock_error: str, verified_packages: str, instances: List, selected_instance_id: str, selected_state_mode: str, active_subscriptions: int, stale_dropped: int, layout_error: str, delete_warning: str, undo_depth: int, download_tasks: List, narrow_mode: bool, on_add_brick: msg, on_select_instance: msg, on_focus_next: msg, on_focus_prev: msg, on_set_state: msg, on_move_slot: msg, on_move_up: msg, on_move_down: msg, on_request_delete: msg, on_confirm_delete: msg, on_undo: msg, on_close_preview: msg, on_brick_event: msg) {
+    msg {
+        Add(str),
+        Pick(str),
+        NextInst,
+        PrevInst,
+        State(str),
+        Slot(str),
+        Up,
+        Down,
+        ReqDel,
+        ConfirmDel,
+        Undo,
+        CloseAll,
+        BrickEvt(str)
+    }
+
+    view {
+        col (style: "w-full flex flex-col gap-3 p-4 bg-background") {
+            BrickPreviewBanner {
+                lock_status: .lock_status,
+                lock_error: .lock_error,
+                verified_packages: .verified_packages,
+                active_subscriptions: .active_subscriptions,
+                stale_dropped: .stale_dropped
+            }
+
+            if .lock_status == "ok" {
+                col (style: toolbar_card) {
+                    text "1. Add Real Brick / Schematic (Same-Window Dual Package)" (style: "text-xs font-semibold text-foreground") {}
+                    row (style: btn_row) {
+                        button "+ FpDownloadButton" (onclick: .Add("FpDownloadButton"), style: ctrl_btn) {}
+                        button "+ FpDownloadProgress" (onclick: .Add("FpDownloadProgress"), style: ctrl_btn) {}
+                        button "+ FpDownloadList" (onclick: .Add("FpDownloadList"), style: ctrl_btn) {}
+                        button "+ FpLookupPanel" (onclick: .Add("FpLookupPanel"), style: ctrl_btn) {}
+                        button "+ Notification [Schematic]" (onclick: .Add("notifications.banner.schematic"), style: ctrl_btn) {}
+                    }
+
+                    text "2. Sample State & Keyboard Layout Controls (No Drag-and-Drop Required)" (style: "text-xs font-semibold text-foreground") {}
+                    row (style: btn_row) {
+                        button "compact" (onclick: .State("compact"), style: if .selected_state_mode == "compact" { ctrl_btn_active } else { ctrl_btn }) {}
+                        button "full" (onclick: .State("full"), style: if .selected_state_mode == "full" { ctrl_btn_active } else { ctrl_btn }) {}
+                        button "empty" (onclick: .State("empty"), style: if .selected_state_mode == "empty" { ctrl_btn_active } else { ctrl_btn }) {}
+                        button "busy" (onclick: .State("busy"), style: if .selected_state_mode == "busy" { ctrl_btn_active } else { ctrl_btn }) {}
+                        button "failed" (onclick: .State("failed"), style: if .selected_state_mode == "failed" { ctrl_btn_active } else { ctrl_btn }) {}
+                        button "readonly" (onclick: .State("readonly"), style: if .selected_state_mode == "readonly" { ctrl_btn_active } else { ctrl_btn }) {}
+                    }
+                    row (style: btn_row) {
+                        button "Prev" (onclick: .PrevInst, style: ctrl_btn) {}
+                        button "Next" (onclick: .NextInst, style: ctrl_btn) {}
+                        button "→ toolbar" (onclick: .Slot("toolbar"), style: ctrl_btn) {}
+                        button "→ main" (onclick: .Slot("main"), style: ctrl_btn) {}
+                        button "→ sidebar" (onclick: .Slot("sidebar"), style: ctrl_btn) {}
+                        button "→ overlay" (onclick: .Slot("overlay"), style: ctrl_btn) {}
+                        button "Move Up" (onclick: .Up, style: ctrl_btn) {}
+                        button "Move Down" (onclick: .Down, style: ctrl_btn) {}
+                        button "Delete" (onclick: .ReqDel, style: danger_btn) {}
+                        button (onclick: .Undo, style: ctrl_btn) {
+                            text (text: "Undo (" + .undo_depth + ")", style: "text-xs font-medium") {}
+                        }
+                        button "Close Preview" (onclick: .CloseAll, style: ctrl_btn) {}
+                    }
+                }
+
+                if .layout_error != "" {
+                    text (text: "Slot Rejected: " + .layout_error, style: err_box) {}
+                }
+
+                if .delete_warning != "" {
+                    row (style: warn_box) {
+                        text (text: .delete_warning, style: "text-xs text-warning") {}
+                        button "Confirm Delete" (onclick: .ConfirmDel, style: danger_btn) {}
+                    }
+                }
+
+                if .instances.len() == 0 {
+                    col (style: slot_section) {
+                        text "Composer canvas is empty (active_subscriptions=0). Add a Brick above to preview." (style: caption_text) {}
+                    }
+                } else {
+                    col (style: slot_section) {
+                        text "Slot: toolbar" (style: slot_title) {}
+                        for inst in .instances {
+                            if inst.slot == "toolbar" {
+                                BrickInstanceView {
+                                    instance_id: inst.instance_id,
+                                    sub_gen: inst.sub_gen,
+                                    brick_id: inst.brick_id,
+                                    state_mode: inst.state_mode,
+                                    slot: inst.slot,
+                                    event_count: inst.event_count,
+                                    last_event: inst.last_event,
+                                    selected_task_id: inst.selected_task_id,
+                                    lookup_query: inst.lookup_query,
+                                    lookup_source: inst.lookup_source,
+                                    copied_hint: inst.copied_hint,
+                                    bindings: inst.bindings,
+                                    is_selected: inst.instance_id == .selected_instance_id,
+                                    download_tasks: .download_tasks,
+                                    on_select_instance: .Pick,
+                                    on_brick_event: .BrickEvt
+                                }
+                            }
+                        }
+                    }
+
+                    col (style: slot_section) {
+                        text "Slot: main" (style: slot_title) {}
+                        for inst in .instances {
+                            if inst.slot == "main" {
+                                BrickInstanceView {
+                                    instance_id: inst.instance_id,
+                                    sub_gen: inst.sub_gen,
+                                    brick_id: inst.brick_id,
+                                    state_mode: inst.state_mode,
+                                    slot: inst.slot,
+                                    event_count: inst.event_count,
+                                    last_event: inst.last_event,
+                                    selected_task_id: inst.selected_task_id,
+                                    lookup_query: inst.lookup_query,
+                                    lookup_source: inst.lookup_source,
+                                    copied_hint: inst.copied_hint,
+                                    bindings: inst.bindings,
+                                    is_selected: inst.instance_id == .selected_instance_id,
+                                    download_tasks: .download_tasks,
+                                    on_select_instance: .Pick,
+                                    on_brick_event: .BrickEvt
+                                }
+                            }
+                        }
+                    }
+
+                    col (style: slot_section) {
+                        text "Slot: sidebar" (style: slot_title) {}
+                        for inst in .instances {
+                            if inst.slot == "sidebar" {
+                                BrickInstanceView {
+                                    instance_id: inst.instance_id,
+                                    sub_gen: inst.sub_gen,
+                                    brick_id: inst.brick_id,
+                                    state_mode: inst.state_mode,
+                                    slot: inst.slot,
+                                    event_count: inst.event_count,
+                                    last_event: inst.last_event,
+                                    selected_task_id: inst.selected_task_id,
+                                    lookup_query: inst.lookup_query,
+                                    lookup_source: inst.lookup_source,
+                                    copied_hint: inst.copied_hint,
+                                    bindings: inst.bindings,
+                                    is_selected: inst.instance_id == .selected_instance_id,
+                                    download_tasks: .download_tasks,
+                                    on_select_instance: .Pick,
+                                    on_brick_event: .BrickEvt
+                                }
+                            }
+                        }
+                    }
+
+                    col (style: slot_section) {
+                        text "Slot: overlay" (style: slot_title) {}
+                        for inst in .instances {
+                            if inst.slot == "overlay" {
+                                BrickInstanceView {
+                                    instance_id: inst.instance_id,
+                                    sub_gen: inst.sub_gen,
+                                    brick_id: inst.brick_id,
+                                    state_mode: inst.state_mode,
+                                    slot: inst.slot,
+                                    event_count: inst.event_count,
+                                    last_event: inst.last_event,
+                                    selected_task_id: inst.selected_task_id,
+                                    lookup_query: inst.lookup_query,
+                                    lookup_source: inst.lookup_source,
+                                    copied_hint: inst.copied_hint,
+                                    bindings: inst.bindings,
+                                    is_selected: inst.instance_id == .selected_instance_id,
+                                    download_tasks: .download_tasks,
+                                    on_select_instance: .Pick,
+                                    on_brick_event: .BrickEvt
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    on {
+        .Add(b) -> { emit .on_add_brick(b) }
+        .Pick(id) -> { emit .on_select_instance(id) }
+        .NextInst -> { emit .on_focus_next() }
+        .PrevInst -> { emit .on_focus_prev() }
+        .State(s) -> { emit .on_set_state(s) }
+        .Slot(sl) -> { emit .on_move_slot(sl) }
+        .Up -> { emit .on_move_up() }
+        .Down -> { emit .on_move_down() }
+        .ReqDel -> { emit .on_request_delete() }
+        .ConfirmDel -> { emit .on_confirm_delete() }
+        .Undo -> { emit .on_undo() }
+        .CloseAll -> { emit .on_close_preview() }
+        .BrickEvt(p) -> { emit .on_brick_event(p) }
+    }
+}

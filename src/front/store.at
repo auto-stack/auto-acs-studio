@@ -1,6 +1,8 @@
 // src/front/store.at — Shared ACS Studio directory, filter, detail, and navigation model (PLAN-001 T-02).
 
-use back.api: acs_load_catalog, acs_load_guides
+use back.api: acs_load_catalog, acs_load_guides, acs_verify_brick_locks, acs_sample_download_tasks
+use bricks.registry: brick_dep_name, brick_capability_key, brick_kind, default_slot_for_brick, check_slot_compatibility
+use bricks.layout: serialize_layout_json, summarize_layout_order, summarize_bindings
 
 store StudioStore {
     model {
@@ -72,6 +74,31 @@ store StudioStore {
         var isolated_clipboard str = ""
         var copy_count int = 0
         var copy_notice str = ""
+
+        // PLAN-003 (ACS-18A): Real Brick preview, instance isolation & keyboard page composer
+        var brick_lock_status str = "idle"
+        var brick_lock_error str = ""
+        var brick_verified_packages str = ""
+        var brick_verified_exports str = ""
+        var brick_instances = []
+        var brick_undo_stack = []
+        var brick_next_id int = 1
+        var brick_next_gen int = 1
+        var brick_selected_id str = ""
+        var brick_state_mode str = "compact"
+        var brick_download_tasks = []
+        var brick_active_subs int = 0
+        var brick_stale_dropped int = 0
+        var brick_total_callbacks int = 0
+        var brick_network_writes int = 0
+        var brick_business_writes int = 0
+        var brick_layout_error str = ""
+        var brick_delete_warning str = ""
+        var brick_pending_delete_id str = ""
+        var brick_layout_order str = ""
+        var brick_bindings_summary str = ""
+        var brick_layout_json str = ""
+        var brick_instance_events str = ""
     }
 
     msg Msg {
@@ -94,7 +121,23 @@ store StudioStore {
         ApplyOverlayPacket(str),
         SetDraft(str),
         UserOpenEntry(str),
-        DismissNotice
+        DismissNotice,
+        LoadBrickLocks,
+        ComposerAdd(str),
+        ComposerSetBinding(str),
+        ComposerSelect(str),
+        ComposerFocusNext,
+        ComposerFocusPrev,
+        ComposerSetState(str),
+        ComposerReplaceBrick(str),
+        ComposerMoveSlot(str),
+        ComposerMoveUp,
+        ComposerMoveDown,
+        ComposerRequestDelete,
+        ComposerConfirmDelete,
+        ComposerUndo,
+        ComposerClosePreview,
+        HandleBrickEvent(str)
     }
 
     on {
@@ -817,6 +860,553 @@ store StudioStore {
                 .isolated_clipboard = .guide_snippet
                 .copy_count = .copy_count + 1
                 .copy_notice = "Copied verbatim to isolated clipboard (" + .active_guide_mode + ")"
+            }
+        }
+
+        .LoadBrickLocks -> {
+            let lres = acs_verify_brick_locks().wait
+            if !lres.ok {
+                .brick_lock_status = lres.status
+                .brick_lock_error = lres.error_code + ": " + lres.error_message
+                .brick_verified_packages = ""
+                .brick_verified_exports = ""
+                .brick_instances = []
+                .brick_active_subs = 0
+            } else {
+                .brick_lock_status = "ok"
+                .brick_lock_error = ""
+                .brick_verified_packages = lres.verified_packages
+                .brick_verified_exports = lres.verified_exports
+                .brick_download_tasks = acs_sample_download_tasks(.brick_state_mode).wait
+            }
+        }
+
+        .ComposerAdd(brick_id) -> {
+            .brick_layout_error = ""
+            .brick_delete_warning = ""
+            .brick_pending_delete_id = ""
+            if .brick_lock_status != "ok" && brick_kind(brick_id) == "real_export" {
+                .brick_layout_error = "Cannot mount real Brick while package lock verification failed (" + .brick_lock_status + ")."
+            } else {
+                var snap = []
+                for prev in .brick_instances { snap.push(prev) }
+                .brick_undo_stack.push(snap)
+                let nid int = .brick_next_id
+                .brick_next_id = nid + 1
+                let ngen int = .brick_next_gen
+                .brick_next_gen = ngen + 1
+                let iid str = f"inst-${nid}"
+                let sl str = default_slot_for_brick(brick_id)
+                let st str = .brick_state_mode
+                .brick_instances.push({
+                    instance_id: iid,
+                    sub_gen: ngen,
+                    capability_key: brick_capability_key(brick_id),
+                    brick_id: brick_id,
+                    dep_name: brick_dep_name(brick_id),
+                    kind: brick_kind(brick_id),
+                    state_mode: st,
+                    slot: sl,
+                    event_count: 0,
+                    last_event: "none",
+                    selected_task_id: "",
+                    lookup_query: "capability",
+                    lookup_source: if st == "full" { "zh-reference" } else { "en-zh" },
+                    copied_hint: "",
+                    bindings: ""
+                })
+                .brick_selected_id = iid
+                .brick_active_subs = .brick_instances.len()
+                .brick_layout_order = summarize_layout_order(.brick_instances)
+                .brick_bindings_summary = summarize_bindings(.brick_instances)
+                .brick_layout_json = serialize_layout_json(.brick_instances)
+                .draft_dirty = true
+                .draft_summary = "composer:" + .brick_layout_order
+                var evs str = ""
+                for it in .brick_instances {
+                    if evs != "" { evs = evs + "," }
+                    evs = evs + ("" + it.instance_id) + ":" + f"${it.event_count}"
+                }
+                .brick_instance_events = evs
+            }
+        }
+
+        .ComposerSetBinding(spec) -> {
+            let parts = spec.split("|")
+            if parts.len() >= 2 {
+                let target_id str = "" + parts[0]
+                let b_txt str = "" + parts[1]
+                var updated = []
+                for inst in .brick_instances {
+                    if ("" + inst.instance_id) == target_id {
+                        updated.push({
+                            instance_id: inst.instance_id,
+                            sub_gen: inst.sub_gen,
+                            capability_key: inst.capability_key,
+                            brick_id: inst.brick_id,
+                            dep_name: inst.dep_name,
+                            kind: inst.kind,
+                            state_mode: inst.state_mode,
+                            slot: inst.slot,
+                            event_count: inst.event_count,
+                            last_event: inst.last_event,
+                            selected_task_id: inst.selected_task_id,
+                            lookup_query: inst.lookup_query,
+                            lookup_source: inst.lookup_source,
+                            copied_hint: inst.copied_hint,
+                            bindings: b_txt
+                        })
+                    } else {
+                        updated.push(inst)
+                    }
+                }
+                .brick_instances = updated
+                .brick_bindings_summary = summarize_bindings(.brick_instances)
+                .brick_layout_json = serialize_layout_json(.brick_instances)
+            }
+        }
+
+        .ComposerSelect(iid) -> {
+            .brick_selected_id = iid
+            .brick_layout_error = ""
+            .brick_delete_warning = ""
+            .brick_pending_delete_id = ""
+            for inst in .brick_instances {
+                if ("" + inst.instance_id) == iid {
+                    .brick_state_mode = "" + inst.state_mode
+                }
+            }
+        }
+
+        .ComposerFocusNext -> {
+            let n int = .brick_instances.len()
+            if n > 0 {
+                var cur int = -1
+                var idx int = 0
+                for inst in .brick_instances {
+                    if ("" + inst.instance_id) == .brick_selected_id {
+                        cur = idx
+                    }
+                    idx = idx + 1
+                }
+                var nxt int = cur + 1
+                if nxt >= n { nxt = 0 }
+                let picked = .brick_instances[nxt]
+                .brick_selected_id = "" + picked.instance_id
+                .brick_state_mode = "" + picked.state_mode
+            }
+        }
+
+        .ComposerFocusPrev -> {
+            let n int = .brick_instances.len()
+            if n > 0 {
+                var cur int = 0
+                var idx int = 0
+                for inst in .brick_instances {
+                    if ("" + inst.instance_id) == .brick_selected_id {
+                        cur = idx
+                    }
+                    idx = idx + 1
+                }
+                var prev_i int = cur - 1
+                if prev_i < 0 { prev_i = n - 1 }
+                let picked = .brick_instances[prev_i]
+                .brick_selected_id = "" + picked.instance_id
+                .brick_state_mode = "" + picked.state_mode
+            }
+        }
+
+        .ComposerSetState(mode) -> {
+            .brick_layout_error = ""
+            var rejected_reason str = ""
+            for inst in .brick_instances {
+                if ("" + inst.instance_id) == .brick_selected_id {
+                    let chk str = check_slot_compatibility("" + inst.brick_id, mode, "" + inst.slot)
+                    if chk != "" {
+                        rejected_reason = chk
+                    }
+                }
+            }
+            if rejected_reason != "" {
+                .brick_layout_error = rejected_reason
+            } else {
+                .brick_state_mode = mode
+                .brick_download_tasks = acs_sample_download_tasks(mode).wait
+                var updated = []
+                for inst in .brick_instances {
+                    if ("" + inst.instance_id) == .brick_selected_id {
+                        updated.push({
+                            instance_id: inst.instance_id,
+                            sub_gen: inst.sub_gen,
+                            capability_key: inst.capability_key,
+                            brick_id: inst.brick_id,
+                            dep_name: inst.dep_name,
+                            kind: inst.kind,
+                            state_mode: mode,
+                            slot: inst.slot,
+                            event_count: inst.event_count,
+                            last_event: inst.last_event,
+                            selected_task_id: inst.selected_task_id,
+                            lookup_query: inst.lookup_query,
+                            lookup_source: if mode == "full" { "zh-reference" } else { inst.lookup_source },
+                            copied_hint: inst.copied_hint,
+                            bindings: inst.bindings
+                        })
+                    } else {
+                        updated.push(inst)
+                    }
+                }
+                .brick_instances = updated
+                .brick_layout_json = serialize_layout_json(.brick_instances)
+            }
+        }
+
+        .ComposerReplaceBrick(new_brick_id) -> {
+            .brick_layout_error = ""
+            if .brick_lock_status != "ok" && brick_kind(new_brick_id) == "real_export" {
+                .brick_layout_error = "Cannot switch to real Brick while package lock verification failed."
+            } else if .brick_selected_id != "" {
+                var snap = []
+                for prev in .brick_instances { snap.push(prev) }
+                .brick_undo_stack.push(snap)
+                let ngen int = .brick_next_gen
+                .brick_next_gen = ngen + 1
+                var updated = []
+                for inst in .brick_instances {
+                    if ("" + inst.instance_id) == .brick_selected_id {
+                        var new_slot str = "" + inst.slot
+                        if check_slot_compatibility(new_brick_id, "" + inst.state_mode, new_slot) != "" {
+                            new_slot = default_slot_for_brick(new_brick_id)
+                        }
+                        updated.push({
+                            instance_id: inst.instance_id,
+                            sub_gen: ngen,
+                            capability_key: brick_capability_key(new_brick_id),
+                            brick_id: new_brick_id,
+                            dep_name: brick_dep_name(new_brick_id),
+                            kind: brick_kind(new_brick_id),
+                            state_mode: inst.state_mode,
+                            slot: new_slot,
+                            event_count: 0,
+                            last_event: "replaced",
+                            selected_task_id: "",
+                            lookup_query: "capability",
+                            lookup_source: "en-zh",
+                            copied_hint: "",
+                            bindings: inst.bindings
+                        })
+                    } else {
+                        updated.push(inst)
+                    }
+                }
+                .brick_instances = updated
+                .brick_active_subs = .brick_instances.len()
+                .brick_layout_order = summarize_layout_order(.brick_instances)
+                .brick_layout_json = serialize_layout_json(.brick_instances)
+            }
+        }
+
+        .ComposerMoveSlot(target_slot) -> {
+            .brick_layout_error = ""
+            .brick_delete_warning = ""
+            .brick_pending_delete_id = ""
+            if .brick_selected_id != "" {
+                var err str = ""
+                for inst in .brick_instances {
+                    if ("" + inst.instance_id) == .brick_selected_id {
+                        err = check_slot_compatibility("" + inst.brick_id, "" + inst.state_mode, target_slot)
+                    }
+                }
+                if err != "" {
+                    .brick_layout_error = err
+                } else {
+                    var snap = []
+                    for prev in .brick_instances { snap.push(prev) }
+                    .brick_undo_stack.push(snap)
+                    var updated = []
+                    for inst in .brick_instances {
+                        if ("" + inst.instance_id) == .brick_selected_id {
+                            updated.push({
+                                instance_id: inst.instance_id,
+                                sub_gen: inst.sub_gen,
+                                capability_key: inst.capability_key,
+                                brick_id: inst.brick_id,
+                                dep_name: inst.dep_name,
+                                kind: inst.kind,
+                                state_mode: inst.state_mode,
+                                slot: target_slot,
+                                event_count: inst.event_count,
+                                last_event: inst.last_event,
+                                selected_task_id: inst.selected_task_id,
+                                lookup_query: inst.lookup_query,
+                                lookup_source: inst.lookup_source,
+                                copied_hint: inst.copied_hint,
+                                bindings: inst.bindings
+                            })
+                        } else {
+                            updated.push(inst)
+                        }
+                    }
+                    .brick_instances = updated
+                    .brick_layout_order = summarize_layout_order(.brick_instances)
+                    .brick_bindings_summary = summarize_bindings(.brick_instances)
+                    .brick_layout_json = serialize_layout_json(.brick_instances)
+                    .draft_dirty = true
+                    .draft_summary = "composer:" + .brick_layout_order
+                }
+            }
+        }
+
+        .ComposerMoveUp -> {
+            .brick_layout_error = ""
+            let n int = .brick_instances.len()
+            var pos int = -1
+            var i int = 0
+            while i < n {
+                if ("" + .brick_instances[i].instance_id) == .brick_selected_id {
+                    pos = i
+                }
+                i = i + 1
+            }
+            if pos > 0 {
+                var snap = []
+                for prev in .brick_instances { snap.push(prev) }
+                .brick_undo_stack.push(snap)
+                var reordered = []
+                var j int = 0
+                while j < n {
+                    if j == pos - 1 {
+                        reordered.push(.brick_instances[pos])
+                    } else if j == pos {
+                        reordered.push(.brick_instances[pos - 1])
+                    } else {
+                        reordered.push(.brick_instances[j])
+                    }
+                    j = j + 1
+                }
+                .brick_instances = reordered
+                .brick_layout_order = summarize_layout_order(.brick_instances)
+                .brick_bindings_summary = summarize_bindings(.brick_instances)
+                .brick_layout_json = serialize_layout_json(.brick_instances)
+                .draft_dirty = true
+                .draft_summary = "composer:" + .brick_layout_order
+            }
+        }
+
+        .ComposerMoveDown -> {
+            .brick_layout_error = ""
+            let n int = .brick_instances.len()
+            var pos int = -1
+            var i int = 0
+            while i < n {
+                if ("" + .brick_instances[i].instance_id) == .brick_selected_id {
+                    pos = i
+                }
+                i = i + 1
+            }
+            if pos >= 0 && pos < n - 1 {
+                var snap = []
+                for prev in .brick_instances { snap.push(prev) }
+                .brick_undo_stack.push(snap)
+                var reordered = []
+                var j int = 0
+                while j < n {
+                    if j == pos {
+                        reordered.push(.brick_instances[pos + 1])
+                    } else if j == pos + 1 {
+                        reordered.push(.brick_instances[pos])
+                    } else {
+                        reordered.push(.brick_instances[j])
+                    }
+                    j = j + 1
+                }
+                .brick_instances = reordered
+                .brick_layout_order = summarize_layout_order(.brick_instances)
+                .brick_bindings_summary = summarize_bindings(.brick_instances)
+                .brick_layout_json = serialize_layout_json(.brick_instances)
+                .draft_dirty = true
+                .draft_summary = "composer:" + .brick_layout_order
+            }
+        }
+
+        .ComposerRequestDelete -> {
+            .brick_layout_error = ""
+            if .brick_selected_id != "" {
+                for inst in .brick_instances {
+                    if ("" + inst.instance_id) == .brick_selected_id {
+                        .brick_pending_delete_id = "" + inst.instance_id
+                        let b str = "" + inst.bindings
+                        if b != "" {
+                            .brick_delete_warning = "Deleting " + ("" + inst.instance_id) + " will affect bindings: " + b
+                        } else {
+                            .brick_delete_warning = "Confirm delete of " + ("" + inst.instance_id) + " (0 bindings affected)."
+                        }
+                    }
+                }
+            }
+        }
+
+        .ComposerConfirmDelete -> {
+            let target str = .brick_pending_delete_id
+            if target != "" {
+                var snap = []
+                for prev in .brick_instances { snap.push(prev) }
+                .brick_undo_stack.push(snap)
+                var kept = []
+                for inst in .brick_instances {
+                    if ("" + inst.instance_id) != target {
+                        kept.push(inst)
+                    }
+                }
+                .brick_instances = kept
+                .brick_pending_delete_id = ""
+                .brick_delete_warning = ""
+                .brick_active_subs = kept.len()
+                if kept.len() > 0 {
+                    .brick_selected_id = "" + kept[0].instance_id
+                } else {
+                    .brick_selected_id = ""
+                }
+                .brick_layout_order = summarize_layout_order(.brick_instances)
+                .brick_bindings_summary = summarize_bindings(.brick_instances)
+                .brick_layout_json = serialize_layout_json(.brick_instances)
+                var evs str = ""
+                for it in .brick_instances {
+                    if evs != "" { evs = evs + "," }
+                    evs = evs + ("" + it.instance_id) + ":" + f"${it.event_count}"
+                }
+                .brick_instance_events = evs
+            }
+        }
+
+        .ComposerUndo -> {
+            .brick_layout_error = ""
+            .brick_delete_warning = ""
+            .brick_pending_delete_id = ""
+            let ulen int = .brick_undo_stack.len()
+            if ulen > 0 {
+                let restored_raw = .brick_undo_stack[ulen - 1]
+                var new_stack = []
+                var ui int = 0
+                while ui < ulen - 1 {
+                    new_stack.push(.brick_undo_stack[ui])
+                    ui = ui + 1
+                }
+                .brick_undo_stack = new_stack
+                // Rebind each restored instance with a fresh monotonic sub_gen (prevents double-subscribe & stale replay)
+                var rebound = []
+                for inst in restored_raw {
+                    let fg int = .brick_next_gen
+                    .brick_next_gen = fg + 1
+                    rebound.push({
+                        instance_id: inst.instance_id,
+                        sub_gen: fg,
+                        capability_key: inst.capability_key,
+                        brick_id: inst.brick_id,
+                        dep_name: inst.dep_name,
+                        kind: inst.kind,
+                        state_mode: inst.state_mode,
+                        slot: inst.slot,
+                        event_count: inst.event_count,
+                        last_event: inst.last_event,
+                        selected_task_id: inst.selected_task_id,
+                        lookup_query: inst.lookup_query,
+                        lookup_source: inst.lookup_source,
+                        copied_hint: inst.copied_hint,
+                        bindings: inst.bindings
+                    })
+                }
+                .brick_instances = rebound
+                .brick_active_subs = rebound.len()
+                if rebound.len() > 0 {
+                    .brick_selected_id = "" + rebound[0].instance_id
+                } else {
+                    .brick_selected_id = ""
+                }
+                .brick_layout_order = summarize_layout_order(.brick_instances)
+                .brick_bindings_summary = summarize_bindings(.brick_instances)
+                .brick_layout_json = serialize_layout_json(.brick_instances)
+                var evs str = ""
+                for it in .brick_instances {
+                    if evs != "" { evs = evs + "," }
+                    evs = evs + ("" + it.instance_id) + ":" + f"${it.event_count}"
+                }
+                .brick_instance_events = evs
+            }
+        }
+
+        .ComposerClosePreview -> {
+            .brick_instances = []
+            .brick_selected_id = ""
+            .brick_active_subs = 0
+            .brick_pending_delete_id = ""
+            .brick_delete_warning = ""
+            .brick_layout_error = ""
+            .brick_layout_order = ""
+            .brick_bindings_summary = ""
+            .brick_layout_json = serialize_layout_json([])
+            .brick_instance_events = ""
+        }
+
+        .HandleBrickEvent(pkt) -> {
+            // Packet format: "inst-N@gen|kind|payload"
+            let parts = pkt.split("|")
+            if parts.len() >= 3 {
+                let tok str = "" + parts[0]
+                let ekind str = "" + parts[1]
+                let epayload str = "" + parts[2]
+                let tparts = tok.split("@")
+                if tparts.len() >= 2 {
+                    let target_id str = "" + tparts[0]
+                    let target_gen str = "" + tparts[1]
+                    var matched bool = false
+                    var updated = []
+                    for inst in .brick_instances {
+                        let cur_gen str = f"${inst.sub_gen}"
+                        if ("" + inst.instance_id) == target_id && cur_gen == target_gen {
+                            matched = true
+                            var next_sel str = "" + inst.selected_task_id
+                            var next_q str = "" + inst.lookup_query
+                            var next_src str = "" + inst.lookup_source
+                            var next_copy str = "" + inst.copied_hint
+                            if ekind == "select" { next_sel = epayload }
+                            if ekind == "query_edit" || ekind == "lookup_submit" { next_q = epayload }
+                            if ekind == "lookup_source" { next_src = epayload }
+                            if ekind == "lookup_copy" { next_copy = "Simulated copy: " + epayload }
+                            updated.push({
+                                instance_id: inst.instance_id,
+                                sub_gen: inst.sub_gen,
+                                capability_key: inst.capability_key,
+                                brick_id: inst.brick_id,
+                                dep_name: inst.dep_name,
+                                kind: inst.kind,
+                                state_mode: inst.state_mode,
+                                slot: inst.slot,
+                                event_count: inst.event_count + 1,
+                                last_event: ekind + ":" + epayload,
+                                selected_task_id: next_sel,
+                                lookup_query: next_q,
+                                lookup_source: next_src,
+                                copied_hint: next_copy,
+                                bindings: inst.bindings
+                            })
+                        } else {
+                            updated.push(inst)
+                        }
+                    }
+                    if matched {
+                        .brick_instances = updated
+                        .brick_total_callbacks = .brick_total_callbacks + 1
+                        var evs str = ""
+                        for it in .brick_instances {
+                            if evs != "" { evs = evs + "," }
+                            evs = evs + ("" + it.instance_id) + ":" + f"${it.event_count}"
+                        }
+                        .brick_instance_events = evs
+                    } else {
+                        .brick_stale_dropped = .brick_stale_dropped + 1
+                    }
+                }
             }
         }
     }
