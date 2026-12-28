@@ -74,7 +74,11 @@ widget App {
         HandleDraftExport(str),
         HandleDraftImport(str),
         HandleDraftRepair,
-        HandleClearWorkspace
+        HandleClearWorkspace,
+        HandleProjPreviewScaffold(str),
+        HandleProjPreviewMerge(str),
+        HandleProjSetExecGate(str),
+        HandleProjRequestApply(str)
     }
 
     model {
@@ -474,5 +478,9 @@ widget App {
         .HandleDraftImport(p) -> { StudioStore.DraftImport(p) }
         .HandleDraftRepair -> { StudioStore.DraftRepairSampleContract() }
         .HandleClearWorkspace -> { StudioStore.ClearAllWorkspace() }
+        .HandleProjPreviewScaffold(name) -> { StudioStore.ProjPreviewScaffold(name) }
+        .HandleProjPreviewMerge(dir) -> { StudioStore.ProjPreviewMerge(dir) }
+        .HandleProjSetExecGate(spec) -> { StudioStore.ProjSetExecGate(spec) }
+        .HandleProjRequestApply(tok) -> { StudioStore.ProjRequestApply(tok) }
     }
 }

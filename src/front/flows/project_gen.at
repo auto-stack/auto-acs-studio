@@ -1,0 +1,51 @@
+// src/front/flows/project_gen.at — ACS-19 project codegen & merge preview helpers (PLAN-005).
+//
+// Pure frontend validation & summary builders: NEVER touches disk or executes real operations.
+
+pub fn is_valid_proj_app_name(name str) bool {
+    if name.len() < 2 || name.len() > 40 {
+        return false
+    }
+    if name.contains(" ") || name.contains("/") || name.contains("\\") || name.contains("..") || name.contains("\n") || name.contains("\t") {
+        return false
+    }
+    if name.starts_with("-") || name.ends_with("-") {
+        return false
+    }
+    return true
+}
+
+pub fn summarize_scaffold_files(app_name str, caps_csv str, node_count int, brick_count int) Str {
+    return "pac.at,src/back/api.at,src/front/store.at,src/front/app.at,README.md,.acs-studio-lock.json|app=" + app_name + "|caps=" + caps_csv + "|nodes=" + f"${node_count}" + "|bricks=" + f"${brick_count}"
+}
+
+pub fn collect_draft_caps_csv(nodes List, insts List) Str {
+    var seen str = "|"
+    var out str = ""
+    var count int = 0
+    var i int = 0
+    let ilen int = insts.len()
+    for i < ilen {
+        let k str = "" + insts[i].capability_key
+        if k != "" && !seen.contains("|" + k + "|") {
+            seen = seen + k + "|"
+            if count > 0 { out = out + "," }
+            out = out + k
+            count = count + 1
+        }
+        i = i + 1
+    }
+    var j int = 0
+    let nlen int = nodes.len()
+    for j < nlen {
+        let k str = "" + nodes[j].capability_key
+        if k != "" && !seen.contains("|" + k + "|") {
+            seen = seen + k + "|"
+            if count > 0 { out = out + "," }
+            out = out + k
+            count = count + 1
+        }
+        j = j + 1
+    }
+    return out
+}

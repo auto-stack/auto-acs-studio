@@ -1131,3 +1131,91 @@ fn impl_import_draft(path str) DraftIoResult {
 pub fn acs_import_draft(path str) DraftIoResult {
     return impl_import_draft(path)
 }
+
+pub type ProjectMergePreviewResult = {
+    ok: bool
+    status: str
+    error_code: str
+    error_message: str
+    has_lock: bool
+    has_managed_markers: bool
+    conflict_count: int
+    diff_summary: str
+}
+
+fn impl_preview_project_merge(target_dir str) ProjectMergePreviewResult {
+    if target_dir == "" || impl_has_traversal(target_dir) {
+        return ProjectMergePreviewResult {
+            ok: false,
+            status: "invalid_path",
+            error_code: "PROJ_PATH_INVALID",
+            error_message: "Target project path must be non-empty without traversal.",
+            has_lock: false,
+            has_managed_markers: false,
+            conflict_count: 0,
+            diff_summary: ""
+        }
+    }
+    let pac_path str = target_dir + "/pac.at"
+    let lock_path str = target_dir + "/.acs-studio-lock.json"
+    if !File.exists(pac_path) {
+        return ProjectMergePreviewResult {
+            ok: false,
+            status: "missing",
+            error_code: "PROJ_TARGET_MISSING",
+            error_message: "Target directory does not contain pac.at.",
+            has_lock: false,
+            has_managed_markers: false,
+            conflict_count: 0,
+            diff_summary: ""
+        }
+    }
+    var pac_raw str = ""
+    var ok_read bool = true
+    try {
+        pac_raw = File.read_text(pac_path)
+    } catch {
+        ok_read = false
+    }
+    if !ok_read {
+        return ProjectMergePreviewResult {
+            ok: false,
+            status: "io_error",
+            error_code: "PROJ_READ_FAILED",
+            error_message: "Failed to read target pac.at.",
+            has_lock: false,
+            has_managed_markers: false,
+            conflict_count: 0,
+            diff_summary: ""
+        }
+    }
+    let has_lock bool = File.exists(lock_path)
+    let has_markers bool = pac_raw.contains("// @acs-managed:start:pac-metadata") && pac_raw.contains("// @acs-managed:end:pac-metadata")
+    if !has_lock || !has_markers {
+        return ProjectMergePreviewResult {
+            ok: true,
+            status: "conflict",
+            error_code: "MERGE_CONFLICT_PROTECTED",
+            error_message: "Target project missing .acs-studio-lock.json or @acs-managed markers; destructive overwrite blocked.",
+            has_lock: has_lock,
+            has_managed_markers: has_markers,
+            conflict_count: 1,
+            diff_summary: "CONFLICT:pac.at(unmanaged_or_unlocked)"
+        }
+    }
+    return ProjectMergePreviewResult {
+        ok: true,
+        status: "preview_ready",
+        error_code: "",
+        error_message: "",
+        has_lock: true,
+        has_managed_markers: true,
+        conflict_count: 0,
+        diff_summary: "MERGE_PREVIEW_READY:pac.at,src/back/api.at,src/front/store.at,src/front/app.at"
+    }
+}
+
+#[api(method = "POST", path = "/api/acs/preview-project-merge")]
+pub fn acs_preview_project_merge(target_dir str) ProjectMergePreviewResult {
+    return impl_preview_project_merge(target_dir)
+}

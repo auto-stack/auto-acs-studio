@@ -1,11 +1,12 @@
 // src/front/store.at — Shared ACS Studio directory, filter, detail, and navigation model (PLAN-001 T-02).
 
-use back.api: acs_load_catalog, acs_load_guides, acs_verify_brick_locks, acs_sample_download_bundle, acs_load_flow_samples, acs_export_draft, acs_import_draft
+use back.api: acs_load_catalog, acs_load_guides, acs_verify_brick_locks, acs_sample_download_bundle, acs_load_flow_samples, acs_export_draft, acs_import_draft, acs_preview_project_merge
 use bricks.registry: brick_dep_name, brick_capability_key, brick_kind, default_slot_for_brick, check_slot_compatibility
 use bricks.layout: serialize_layout_json, summarize_layout_order, summarize_bindings
 use flows.graph: validate_flow_graph, summarize_flow_edges, summarize_flow_nodes
 use flows.simulator: simulate_flow_run
 use flows.draft: serialize_draft_json
+use flows.project_gen: is_valid_proj_app_name, summarize_scaffold_files, collect_draft_caps_csv
 
 store StudioStore {
     model {
@@ -152,6 +153,18 @@ store StudioStore {
         var draft_error str = ""
         var draft_repair_needed bool = false
         var draft_last_json str = ""
+
+        // PLAN-005 (ACS-19): Project codegen, merge diff preview & default-off execution gate
+        var proj_mode str = "scaffold"
+        var proj_app_name str = ""
+        var proj_preview_status str = "idle"
+        var proj_preview_files str = ""
+        var proj_diff_summary str = ""
+        var proj_conflict_count int = 0
+        var proj_exec_gate_enabled bool = false
+        var proj_confirm_token str = ""
+        var proj_last_error str = ""
+        var proj_origin str = "local"
     }
 
     msg Msg {
@@ -205,7 +218,11 @@ store StudioStore {
         DraftExport(str),
         DraftImport(str),
         DraftRepairSampleContract,
-        ClearAllWorkspace
+        ClearAllWorkspace,
+        ProjPreviewScaffold(str),
+        ProjPreviewMerge(str),
+        ProjSetExecGate(str),
+        ProjRequestApply(str)
     }
 
     on {
@@ -2163,6 +2180,101 @@ store StudioStore {
             .sim_run_id = ""
             .sim_active_run_id = ""
             .sim_last_idem_key = ""
+            .proj_preview_status = "idle"
+            .proj_preview_files = ""
+            .proj_diff_summary = ""
+            .proj_conflict_count = 0
+            .proj_exec_gate_enabled = false
+            .proj_confirm_token = ""
+            .proj_last_error = ""
+            .proj_origin = "local"
+        }
+
+        // ── PLAN-005 (ACS-19) Handlers ──
+
+        .ProjPreviewScaffold(app_name) -> {
+            .proj_mode = "scaffold"
+            .proj_app_name = app_name
+            .proj_last_error = ""
+            .proj_diff_summary = ""
+            .proj_conflict_count = 0
+            if !is_valid_proj_app_name(app_name) {
+                .proj_preview_status = "rejected"
+                .proj_preview_files = ""
+                .proj_last_error = "INVALID_APP_NAME"
+            } else if .draft_repair_needed || .flow_error_code != "" || (.flow_nodes.len() == 0 && .brick_instances.len() == 0) {
+                .proj_preview_status = "rejected"
+                .proj_preview_files = ""
+                .proj_last_error = "DRAFT_NOT_GENERATABLE"
+            } else {
+                let caps str = collect_draft_caps_csv(.flow_nodes, .brick_instances)
+                .proj_preview_files = summarize_scaffold_files(app_name, caps, .flow_nodes.len(), .brick_instances.len())
+                .proj_preview_status = "preview_ready"
+                .proj_diff_summary = "SCAFFOLD_PREVIEW:6_files(zero_disk_touch)"
+            }
+        }
+
+        .ProjPreviewMerge(target_dir) -> {
+            .proj_mode = "merge"
+            .proj_last_error = ""
+            let mres = acs_preview_project_merge(target_dir).wait
+            if !mres.ok {
+                .proj_preview_status = mres.status
+                .proj_conflict_count = mres.conflict_count
+                .proj_diff_summary = ""
+                .proj_last_error = mres.error_code
+            } else {
+                .proj_preview_status = mres.status
+                .proj_conflict_count = mres.conflict_count
+                .proj_diff_summary = mres.diff_summary
+                .proj_last_error = mres.error_code
+            }
+        }
+
+        .ProjSetExecGate(spec) -> {
+            // "enable|local|token" or "disable"
+            if spec == "disable" || spec == "false" {
+                .proj_exec_gate_enabled = false
+                .proj_confirm_token = ""
+                .proj_last_error = ""
+            } else {
+                let parts = spec.split("|")
+                let origin str = if parts.len() >= 2 { "" + parts[1] } else { "local" }
+                let tok str = if parts.len() >= 3 { "" + parts[2] } else { "" }
+                .proj_origin = origin
+                if origin == "imported" {
+                    .proj_exec_gate_enabled = false
+                    .proj_confirm_token = ""
+                    .proj_last_error = "IMPORTED_DRAFT_NO_AUTO_EXEC"
+                } else if tok == "" {
+                    .proj_exec_gate_enabled = false
+                    .proj_confirm_token = ""
+                    .proj_last_error = "CONFIRM_TOKEN_REQUIRED"
+                } else {
+                    .proj_exec_gate_enabled = true
+                    .proj_confirm_token = tok
+                    .proj_last_error = ""
+                }
+            }
+        }
+
+        .ProjRequestApply(confirm_tok) -> {
+            if !.proj_exec_gate_enabled {
+                .proj_last_error = "REAL_EXEC_DISABLED"
+            } else if .proj_origin == "imported" {
+                .proj_last_error = "IMPORTED_DRAFT_NO_AUTO_EXEC"
+            } else if .proj_conflict_count > 0 {
+                .proj_last_error = "MERGE_CONFLICT_PROTECTED"
+            } else if confirm_tok == "" || confirm_tok != .proj_confirm_token {
+                .proj_last_error = "CONFIRM_TARGET_MISMATCH"
+            } else if .proj_preview_status != "preview_ready" {
+                .proj_last_error = "PREVIEW_REQUIRED"
+            } else {
+                .proj_preview_status = "authorized_ready"
+                .proj_last_error = ""
+                .proj_confirm_token = ""
+                .proj_exec_gate_enabled = false
+            }
         }
     }
 }
