@@ -445,7 +445,9 @@ widget App {
         .HandleOpenApp(a) -> { StudioStore.UserOpenEntry(a) }
         .HandleNavPacket(pkt) -> {
             StudioStore.ApplyNavPacket(pkt)
-            StudioStore.SetGuideMode(.store.active_guide_mode)
+            if .store.detail_tab == "guides" || pkt.contains("|guides|") {
+                StudioStore.SetGuideMode(.store.active_guide_mode)
+            }
         }
         .HandleOverlayPacket(pkt) -> { StudioStore.ApplyOverlayPacket(pkt) }
         .HandleDraft(txt) -> { StudioStore.SetDraft(txt) }

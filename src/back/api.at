@@ -220,16 +220,31 @@ fn impl_load_catalog(expected_version str) CatalogLoadResult {
 
     let caps_list = json.parse(caps_raw)
     for cap in caps_list {
-        var cap_valid bool = true
-        try {
-            let ck str = "" + cap.capability_key
-            let dn = cap.display_name
-            let sm = cap.summary
-            if ck == "" || dn == nil || sm == nil { cap_valid = false }
-        } catch {
-            cap_valid = false
+        if json.type_of(json.stringify(cap)) != "object" {
+            return CatalogLoadResult {
+                ok: false,
+                status: "corrupted",
+                error_code: "CATALOG_SCHEMA_INVALID",
+                error_message: "Catalog capability entry must be an object.",
+                source_label: src_label,
+                version: "",
+                raw_json: ""
+            }
         }
-        if !cap_valid {
+        var cap_ok bool = true
+        try {
+            let ck_j str = json.stringify(cap.capability_key)
+            let dn_j str = json.stringify(cap.display_name)
+            let sm_j str = json.stringify(cap.summary)
+            if json.type_of(ck_j) != "string" || impl_unquote(ck_j) == "" || json.type_of(dn_j) != "object" || json.type_of(sm_j) != "object" {
+                cap_ok = false
+            } else if json.type_of(json.stringify(cap.display_name.en)) != "string" || json.type_of(json.stringify(cap.display_name.zh)) != "string" || json.type_of(json.stringify(cap.summary.en)) != "string" || json.type_of(json.stringify(cap.summary.zh)) != "string" {
+                cap_ok = false
+            }
+        } catch {
+            cap_ok = false
+        }
+        if !cap_ok {
             return CatalogLoadResult {
                 ok: false,
                 status: "corrupted",
@@ -245,39 +260,56 @@ fn impl_load_catalog(expected_version str) CatalogLoadResult {
     let recs_list = json.parse(recs_raw)
     var slim_recs = []
     for rec in recs_list {
-        var rec_valid bool = true
+        if json.type_of(json.stringify(rec)) != "object" {
+            return CatalogLoadResult {
+                ok: false,
+                status: "corrupted",
+                error_code: "CATALOG_SCHEMA_INVALID",
+                error_message: "Catalog record entry must be an object.",
+                source_label: src_label,
+                version: "",
+                raw_json: ""
+            }
+        }
+        var rec_ok bool = true
         var slim_item = nil
         try {
-            let r_ckey str = "" + rec.capability_key
-            let r_os str = "" + rec.target_os
-            let r_arch str = "" + rec.target_arch
-            let r_status str = "" + rec.support_status
-            if r_ckey == "" || r_os == "" || r_arch == "" || r_status == "" {
-                rec_valid = false
+            let r_ck_j str = json.stringify(rec.capability_key)
+            let r_os_j str = json.stringify(rec.target_os)
+            let r_ar_j str = json.stringify(rec.target_arch)
+            let r_st_j str = json.stringify(rec.support_status)
+            if json.type_of(r_ck_j) != "string" || impl_unquote(r_ck_j) == "" || json.type_of(r_os_j) != "string" || impl_unquote(r_os_j) == "" || json.type_of(r_ar_j) != "string" || impl_unquote(r_ar_j) == "" || json.type_of(r_st_j) != "string" || impl_unquote(r_st_j) == "" {
+                rec_ok = false
             } else {
                 var r_mode str = ""
-                try { r_mode = "" + rec.access_mode } catch { r_mode = "" }
+                try {
+                    let mj str = json.stringify(rec.access_mode)
+                    if json.type_of(mj) == "string" { r_mode = impl_unquote(mj) }
+                } catch { r_mode = "" }
                 var r_cver str = ""
-                try { r_cver = "" + rec.contract_version } catch { r_cver = "" }
+                try {
+                    let cj str = json.stringify(rec.contract_version)
+                    if json.type_of(cj) == "string" { r_cver = impl_unquote(cj) }
+                } catch { r_cver = "" }
                 var r_opkg = nil
                 try { r_opkg = rec.optional_package } catch { r_opkg = nil }
                 var r_lims = []
                 try { r_lims = rec.limitations } catch { r_lims = [] }
                 slim_item = {
-                    capability_key: r_ckey,
-                    target_os: r_os,
-                    target_arch: r_arch,
+                    capability_key: impl_unquote(r_ck_j),
+                    target_os: impl_unquote(r_os_j),
+                    target_arch: impl_unquote(r_ar_j),
                     access_mode: r_mode,
                     contract_version: r_cver,
                     optional_package: r_opkg,
-                    support_status: r_status,
+                    support_status: impl_unquote(r_st_j),
                     limitations: r_lims
                 }
             }
         } catch {
-            rec_valid = false
+            rec_ok = false
         }
-        if !rec_valid {
+        if !rec_ok {
             return CatalogLoadResult {
                 ok: false,
                 status: "corrupted",

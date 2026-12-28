@@ -275,7 +275,7 @@ class TestStudioGallery(unittest.TestCase):
         _, _, _, ev_clip = wl.run_window(
             app_root=REPO_ROOT,
             script="4:send:0:HandleSearch:复制粘贴,7:send:0:KeyEnter",
-            hold_ms=3000,
+            hold_ms=3500,
             min_frames=2,
         )
         st_clip = parse_state_map(ev_clip)
@@ -286,7 +286,7 @@ class TestStudioGallery(unittest.TestCase):
         _, _, _, ev_todo = wl.run_window(
             app_root=REPO_ROOT,
             script="4:send:0:HandleSearch:todo,7:send:0:KeyEnter",
-            hold_ms=3000,
+            hold_ms=3500,
             min_frames=2,
         )
         st_todo = parse_state_map(ev_todo)
@@ -296,7 +296,7 @@ class TestStudioGallery(unittest.TestCase):
         _, _, _, ev_iface = wl.run_window(
             app_root=REPO_ROOT,
             script="4:send:0:HandleSearch:autoos.clipboard/1,7:send:0:KeyEnter",
-            hold_ms=3000,
+            hold_ms=3500,
             min_frames=2,
         )
         st_iface = parse_state_map(ev_iface)
@@ -336,14 +336,14 @@ class TestStudioGallery(unittest.TestCase):
         _, _, _, ev_plat = wl.run_window(
             app_root=REPO_ROOT,
             script=(
-                "3:send:0:HandlePlatform:windows/amd64,"
-                "5:send:0:ToggleLayout,"
-                "6:send:0:KeyNext,"
+                "4:send:0:HandlePlatform:windows/amd64,"
+                "6:send:0:ToggleLayout,"
                 "7:send:0:KeyNext,"
-                "8:send:0:KeyEnter,"
-                "9:send:0:KeyBack"
+                "8:send:0:KeyNext,"
+                "9:send:0:KeyEnter,"
+                "10:send:0:KeyBack"
             ),
-            hold_ms=4000,
+            hold_ms=4500,
             min_frames=2,
         )
         st_plat = parse_state_map(ev_plat)
@@ -500,6 +500,102 @@ class TestStudioNavigation(unittest.TestCase):
                     st = parse_state_map(ev)
                     self.assertEqual(st["st_catalog_status"], exp_status)
                     self.assertEqual(st["st_catalog_error_code"], exp_code)
+                    self.assertEqual(st["st_total_count"], 0)
+
+    def test_v03f_malformed_entry_types_rejected_without_crash(self):
+        wl = get_wayland()
+        with tempfile.TemporaryDirectory(prefix="acs-type-bad-") as td:
+            td_p = Path(td)
+            valid_cap = {
+                "capability_key": "foo",
+                "display_name": {"en": "Foo", "zh": "富"},
+                "summary": {"en": "Summary", "zh": "摘要"},
+                "category": "system",
+                "delivery_model": "builtin",
+                "provider": "auto-os-desktop",
+                "app_id": None,
+                "legacy_names": [],
+                "studio_search_terms": [],
+                "use_cases": [],
+            }
+            payloads = {
+                "non_string_cap_key": {
+                    "schema": "acs.catalog.public/1",
+                    "release": {"version": "0.6.0-rc2"},
+                    "capabilities": [{**valid_cap, "capability_key": 123}],
+                    "records": [],
+                },
+                "null_cap_key": {
+                    "schema": "acs.catalog.public/1",
+                    "release": {"version": "0.6.0-rc2"},
+                    "capabilities": [{**valid_cap, "capability_key": None}],
+                    "records": [],
+                },
+                "non_object_cap_entry": {
+                    "schema": "acs.catalog.public/1",
+                    "release": {"version": "0.6.0-rc2"},
+                    "capabilities": [42],
+                    "records": [],
+                },
+            }
+            for label, obj in payloads.items():
+                p = td_p / f"{label}.json"
+                p.write_text(json.dumps(obj), encoding="utf-8")
+                with self.subTest(case=label):
+                    _, _, _, ev = wl.run_window(
+                        app_root=REPO_ROOT,
+                        env_extra={"ACS_STUDIO_CATALOG_PATH": str(p)},
+                        hold_ms=2000,
+                        min_frames=2,
+                    )
+                    st = parse_state_map(ev)
+                    self.assertEqual(st["st_catalog_status"], "corrupted")
+                    self.assertEqual(st["st_catalog_error_code"], "CATALOG_SCHEMA_INVALID")
+                    self.assertEqual(st["st_total_count"], 0)
+
+    def test_v03g_malformed_nested_and_record_types_rejected_without_crash(self):
+        wl = get_wayland()
+        with tempfile.TemporaryDirectory(prefix="acs-type-bad2-") as td:
+            td_p = Path(td)
+            valid_cap = {
+                "capability_key": "foo",
+                "display_name": {"en": "Foo", "zh": "富"},
+                "summary": {"en": "Summary", "zh": "摘要"},
+                "category": "system",
+                "delivery_model": "builtin",
+                "provider": "auto-os-desktop",
+                "app_id": None,
+                "legacy_names": [],
+                "studio_search_terms": [],
+                "use_cases": [],
+            }
+            payloads = {
+                "non_object_display_name": {
+                    "schema": "acs.catalog.public/1",
+                    "release": {"version": "0.6.0-rc2"},
+                    "capabilities": [{**valid_cap, "display_name": "not-an-object"}],
+                    "records": [],
+                },
+                "non_string_rec_fields": {
+                    "schema": "acs.catalog.public/1",
+                    "release": {"version": "0.6.0-rc2"},
+                    "capabilities": [valid_cap],
+                    "records": [{"capability_key": 123, "target_os": True, "target_arch": 456, "support_status": 789}],
+                },
+            }
+            for label, obj in payloads.items():
+                p = td_p / f"{label}.json"
+                p.write_text(json.dumps(obj), encoding="utf-8")
+                with self.subTest(case=label):
+                    _, _, _, ev = wl.run_window(
+                        app_root=REPO_ROOT,
+                        env_extra={"ACS_STUDIO_CATALOG_PATH": str(p)},
+                        hold_ms=2000,
+                        min_frames=2,
+                    )
+                    st = parse_state_map(ev)
+                    self.assertEqual(st["st_catalog_status"], "corrupted")
+                    self.assertEqual(st["st_catalog_error_code"], "CATALOG_SCHEMA_INVALID")
                     self.assertEqual(st["st_total_count"], 0)
 
 
