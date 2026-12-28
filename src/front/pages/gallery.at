@@ -47,6 +47,12 @@ widget GalleryPage (catalog_version: str, selected_platform: str, catalog_source
                 button "Language" (onclick: .Category("language"), style: if .selected_category == "language" { filter_chip_active } else { filter_chip_idle }) {}
                 button "System" (onclick: .Category("system"), style: if .selected_category == "system" { filter_chip_active } else { filter_chip_idle }) {}
                 button "Diagnostics" (onclick: .Category("diagnostics"), style: if .selected_category == "diagnostics" { filter_chip_active } else { filter_chip_idle }) {}
+                button "Media" (onclick: .Category("media"), style: if .selected_category == "media" { filter_chip_active } else { filter_chip_idle }) {}
+                button "Extension" (onclick: .Category("extension"), style: if .selected_category == "extension" { filter_chip_active } else { filter_chip_idle }) {}
+                button "Intelligence" (onclick: .Category("intelligence"), style: if .selected_category == "intelligence" { filter_chip_active } else { filter_chip_idle }) {}
+                button "Document" (onclick: .Category("document"), style: if .selected_category == "document" { filter_chip_active } else { filter_chip_idle }) {}
+                button "Accessibility" (onclick: .Category("accessibility"), style: if .selected_category == "accessibility" { filter_chip_active } else { filter_chip_idle }) {}
+                button "Developer" (onclick: .Category("developer"), style: if .selected_category == "developer" { filter_chip_active } else { filter_chip_idle }) {}
             }
 
             if .unknown_key_banner != "" {

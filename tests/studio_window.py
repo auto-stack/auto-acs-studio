@@ -103,7 +103,7 @@ class WaylandHarness:
         env["AUTO_UI_EVIDENCE_PATH"] = str(ev_path)
         env["AUTO_UI_HOLD_MS"] = str(hold_ms)
         env["AUTO_UI_MIN_FRAMES"] = str(min_frames)
-        env["AUTO_UI_TICK_INTERVAL_MS"] = "50"
+        env["AUTO_UI_TICK_INTERVAL_MS"] = "20"
         env["ICED_BACKEND"] = "tiny-skia"
         # Offline isolation: clear proxy/service daemon env keys so zero business daemons are contacted
         for k in ("AUTO_GET_DAEMON", "NOTES_DAEMON", "WORK_ITEMS_DAEMON", "http_proxy", "https_proxy"):
@@ -196,11 +196,11 @@ class TestStudioBoot(unittest.TestCase):
             )
             st1 = parse_state_map(ev1)
             self.assertEqual(st1["st_catalog_status"], "ok")
-            self.assertEqual(st1["st_catalog_version"], "0.6.0-rc1")
+            self.assertEqual(st1["st_catalog_version"], "0.6.0-rc2")
             self.assertEqual(st1["st_catalog_source"], "bundled")
             self.assertEqual(st1["theme_name"], "Auto")
             self.assertIs(st1["dark_mode"], False, "ToggleDark should switch dark_mode to False")
-            self.assertEqual(st1["st_total_count"], 11)
+            self.assertEqual(st1["st_total_count"], 21)
             self.assertEqual(st1["st_user_open_count"], 0)
 
             # Boot #2: clean restart restores default dark theme & bundled catalog
@@ -208,7 +208,7 @@ class TestStudioBoot(unittest.TestCase):
             st2 = parse_state_map(ev2)
             self.assertEqual(st2["st_catalog_status"], "ok")
             self.assertIs(st2["dark_mode"], True)
-            self.assertEqual(st2["st_total_count"], 11)
+            self.assertEqual(st2["st_total_count"], 21)
             self.assertEqual(st2["st_user_open_count"], 0)
 
     def test_v01b_clean_bundle_vue_codegen_parity(self):
@@ -230,19 +230,34 @@ class TestStudioGallery(unittest.TestCase):
     """V-02: Two catalog lengths, exact key parity, search (action/legacy/interface), platform switch, narrow & keyboard."""
 
     def test_v02a_dual_length_key_parity(self):
-        snap06 = json.loads(
+        snap_rc2 = json.loads(
+            (REPO_ROOT / "resources/catalog/v0.6.0-rc2/acs-catalog.public.json").read_text(encoding="utf-8")
+        )
+        snap_rc1 = json.loads(
             (REPO_ROOT / "resources/catalog/v0.6.0-rc1/acs-catalog.public.json").read_text(encoding="utf-8")
         )
         snap05 = json.loads(
             (REPO_ROOT / "resources/catalog/v0.5.0/acs-catalog.public.json").read_text(encoding="utf-8")
         )
-        exp_keys_06 = sorted(c["capability_key"] for c in snap06["capabilities"])
+        exp_keys_rc2 = sorted(c["capability_key"] for c in snap_rc2["capabilities"])
+        exp_keys_rc1 = sorted(c["capability_key"] for c in snap_rc1["capabilities"])
         exp_keys_05 = sorted(c["capability_key"] for c in snap05["capabilities"])
         wl = get_wayland()
 
-        _, _, _, ev_06 = wl.run_window(app_root=REPO_ROOT, hold_ms=3000, min_frames=2)
-        st_06 = parse_state_map(ev_06)
-        self.assertEqual(st_06["st_visible_keys"].split(","), exp_keys_06)
+        _, _, _, ev_rc2 = wl.run_window(app_root=REPO_ROOT, hold_ms=3000, min_frames=2)
+        st_rc2 = parse_state_map(ev_rc2)
+        self.assertEqual(st_rc2["st_catalog_version"], "0.6.0-rc2")
+        self.assertEqual(st_rc2["st_visible_keys"].split(","), exp_keys_rc2)
+
+        _, _, _, ev_rc1 = wl.run_window(
+            app_root=REPO_ROOT,
+            script="4:send:0:HandleLoadVersion:0.6.0-rc1",
+            hold_ms=3000,
+            min_frames=2,
+        )
+        st_rc1 = parse_state_map(ev_rc1)
+        self.assertEqual(st_rc1["st_catalog_version"], "0.6.0-rc1")
+        self.assertEqual(st_rc1["st_visible_keys"].split(","), exp_keys_rc1)
 
         _, _, _, ev_05 = wl.run_window(
             app_root=REPO_ROOT,
@@ -313,7 +328,7 @@ class TestStudioGallery(unittest.TestCase):
 
     def test_v02c_platform_switch_narrow_and_keyboard_restore(self):
         snap06 = json.loads(
-            (REPO_ROOT / "resources/catalog/v0.6.0-rc1/acs-catalog.public.json").read_text(encoding="utf-8")
+            (REPO_ROOT / "resources/catalog/v0.6.0-rc2/acs-catalog.public.json").read_text(encoding="utf-8")
         )
         exp_keys_06 = sorted(c["capability_key"] for c in snap06["capabilities"])
         wl = get_wayland()
@@ -452,11 +467,11 @@ class TestStudioNavigation(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="acs-struct-bad-") as td:
             td_path = Path(td)
             (td_path / "missing_caps.json").write_text(
-                json.dumps({"schema": "acs.catalog.public/1", "release": {"version": "0.6.0-rc1"}, "records": []}),
+                json.dumps({"schema": "acs.catalog.public/1", "release": {"version": "0.6.0-rc2"}, "records": []}),
                 encoding="utf-8",
             )
             (td_path / "non_array_caps.json").write_text(
-                json.dumps({"schema": "acs.catalog.public/1", "release": {"version": "0.6.0-rc1"}, "capabilities": "bad", "records": []}),
+                json.dumps({"schema": "acs.catalog.public/1", "release": {"version": "0.6.0-rc2"}, "capabilities": "bad", "records": []}),
                 encoding="utf-8",
             )
             (td_path / "missing_release.json").write_text(
@@ -469,7 +484,7 @@ class TestStudioNavigation(unittest.TestCase):
                 ("missing_release", str(td_path / "missing_release.json"), "corrupted", "CATALOG_SCHEMA_INVALID"),
                 (
                     "traversal_path",
-                    str(REPO_ROOT / "resources/catalog/v0.6.0-rc1/../v0.6.0-rc1/acs-catalog.public.json"),
+                    str(REPO_ROOT / "resources/catalog/v0.6.0-rc2/../v0.6.0-rc2/acs-catalog.public.json"),
                     "invalid_path",
                     "CATALOG_PATH_INVALID",
                 ),

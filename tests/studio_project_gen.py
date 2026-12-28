@@ -48,7 +48,7 @@ def sample_draft_v1() -> dict:
     return {
         "schema": "acs.studio.draft/1",
         "draft_kind": "mixed",
-        "catalog_version": "0.6.0-rc1",
+        "catalog_version": "0.6.0-rc2",
         "target": {"platform": "linux/arm64", "host": "ace-desktop"},
         "sample_contract_id": "acs-studio-samples-v0.6",
         "required_permissions": ["downloads.write", "files.reveal"],
@@ -390,11 +390,11 @@ class TestAcs19ProjectGen(unittest.TestCase):
             rc, _, _, ev = wl.run_window(
                 app_root=REPO_ROOT,
                 script=(
-                    "2:send:0:HandleFlowTemplate:download_to_reveal,"
-                    "3:send:0:HandleProjPreviewScaffold:demo-app,"
-                    "4:send:0:HandleProjRequestApply:bad-tok,"
-                    "5:send:0:HandleProjSetExecGate:enable|imported|tok-1,"
-                    f"6:send:0:HandleProjPreviewMerge:{proj_dir}"
+                    "4:send:0:HandleFlowTemplate:download_to_reveal,"
+                    "6:send:0:HandleProjPreviewScaffold:demo-app,"
+                    "8:send:0:HandleProjRequestApply:bad-tok,"
+                    "10:send:0:HandleProjSetExecGate:enable|imported|tok-1,"
+                    f"12:send:0:HandleProjPreviewMerge:{proj_dir}"
                 ),
                 hold_ms=5000,
                 min_frames=2,
@@ -412,9 +412,9 @@ class TestAcs19ProjectGen(unittest.TestCase):
             rc2, _, _, ev2 = wl.run_window(
                 app_root=REPO_ROOT,
                 script=(
-                    f"2:send:0:HandleProjPreviewMerge:{proj_dir},"
-                    "6:send:0:HandleProjSetExecGate:enable|local|tok-99,"
-                    "7:send:0:HandleProjRequestApply:tok-99"
+                    f"4:send:0:HandleProjPreviewMerge:{proj_dir},"
+                    "10:send:0:HandleProjSetExecGate:enable|local|tok-99,"
+                    "12:send:0:HandleProjRequestApply:tok-99"
                 ),
                 hold_ms=5000,
                 min_frames=2,
@@ -430,9 +430,9 @@ class TestAcs19ProjectGen(unittest.TestCase):
             rc3, _, _, ev3 = wl.run_window(
                 app_root=REPO_ROOT,
                 script=(
-                    "2:send:0:HandleProjPreviewScaffold:BAD_NAME|INJECT,"
-                    "3:send:0:HandleProjSetExecGate:BOGUS_CMD|local|tok-2,"
-                    f"4:send:0:HandleProjPreviewMerge:{proj_dir}"
+                    "4:send:0:HandleProjPreviewScaffold:BAD_NAME|INJECT,"
+                    "6:send:0:HandleProjSetExecGate:BOGUS_CMD|local|tok-2,"
+                    f"8:send:0:HandleProjPreviewMerge:{proj_dir}"
                 ),
                 hold_ms=5000,
                 min_frames=2,
@@ -447,9 +447,9 @@ class TestAcs19ProjectGen(unittest.TestCase):
             rc4, _, _, ev4 = wl.run_window(
                 app_root=REPO_ROOT,
                 script=(
-                    f"2:send:0:HandleDraftImport:{draft_path},"
-                    "6:send:0:HandleProjSetExecGate:enable|local|tok-imp,"
-                    "7:send:0:HandleProjRequestApply:tok-imp"
+                    f"4:send:0:HandleDraftImport:{draft_path},"
+                    "10:send:0:HandleProjSetExecGate:enable|local|tok-imp,"
+                    "12:send:0:HandleProjRequestApply:tok-imp"
                 ),
                 hold_ms=5000,
                 min_frames=2,

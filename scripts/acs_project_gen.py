@@ -288,7 +288,7 @@ def validate_draft(raw_text: str) -> tuple[dict[str, Any] | None, str, str]:
     if schema != DRAFT_SCHEMA:
         return None, "DRAFT_SCHEMA_UNSUPPORTED", f"Unsupported draft schema '{schema}'."
 
-    cat_ver = doc.get("catalog_version", "0.6.0-rc1")
+    cat_ver = doc.get("catalog_version", "0.6.0-rc2")
     if not isinstance(cat_ver, str) or not STRICT_TOKEN_RE.match(cat_ver):
         return None, "DRAFT_SCHEMA_INVALID", "catalog_version must match strict safe token format."
 
@@ -520,7 +520,7 @@ def render_generated_project(app_name: str, doc: dict[str, Any]) -> dict[str, st
     nodes = doc["flow"]["nodes"]
     edges = doc["flow"]["edges"]
     instances = doc["layout"]["instances"]
-    catalog_ver = safe_auto_str(str(doc.get("catalog_version", "0.6.0-rc1")))
+    catalog_ver = safe_auto_str(str(doc.get("catalog_version", "0.6.0-rc2")))
     caps_csv = safe_auto_str(",".join(caps))
     perms_csv = safe_auto_str(",".join(perms))
     nodes_csv = safe_auto_str(",".join(f"{n['node_id']}:{n['capability_key']}.{n['operation']}" for n in nodes))

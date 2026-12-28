@@ -80,7 +80,7 @@ fn impl_load_catalog(expected_version str) CatalogLoadResult {
     } else {
         var target_ver str = expected_version
         if target_ver == "" {
-            target_ver = "0.6.0-rc1"
+            target_ver = "0.6.0-rc2"
         }
         if root != "" {
             path = fs.join(root, "catalog/v" + target_ver + "/acs-catalog.public.json")
@@ -153,14 +153,7 @@ fn impl_load_catalog(expected_version str) CatalogLoadResult {
         }
     }
 
-    var parse_ok bool = true
-    var parsed = nil
-    try {
-        parsed = json.parse(raw)
-    } catch {
-        parse_ok = false
-    }
-    if !parse_ok || parsed == nil || json.type_of(raw) != "object" {
+    if json.type_of(raw) != "object" {
         return CatalogLoadResult {
             ok: false,
             status: "corrupted",
@@ -225,11 +218,18 @@ fn impl_load_catalog(expected_version str) CatalogLoadResult {
         }
     }
 
-    let cap_len int = json.len(caps_raw)
-    var ci int = 0
-    while ci < cap_len {
-        let cap_raw str = json.get_at(caps_raw, ci)
-        if json.type_of(cap_raw) != "object" || json.type_of(json.get(cap_raw, "capability_key")) != "string" || json.type_of(json.get(cap_raw, "display_name")) != "object" || json.type_of(json.get(cap_raw, "summary")) != "object" {
+    let caps_list = json.parse(caps_raw)
+    for cap in caps_list {
+        var cap_valid bool = true
+        try {
+            let ck str = "" + cap.capability_key
+            let dn = cap.display_name
+            let sm = cap.summary
+            if ck == "" || dn == nil || sm == nil { cap_valid = false }
+        } catch {
+            cap_valid = false
+        }
+        if !cap_valid {
             return CatalogLoadResult {
                 ok: false,
                 status: "corrupted",
@@ -240,14 +240,44 @@ fn impl_load_catalog(expected_version str) CatalogLoadResult {
                 raw_json: ""
             }
         }
-        ci = ci + 1
     }
 
-    let rec_len int = json.len(recs_raw)
-    var ri int = 0
-    while ri < rec_len {
-        let rec_raw str = json.get_at(recs_raw, ri)
-        if json.type_of(rec_raw) != "object" || json.type_of(json.get(rec_raw, "capability_key")) != "string" || json.type_of(json.get(rec_raw, "target_os")) != "string" || json.type_of(json.get(rec_raw, "target_arch")) != "string" || json.type_of(json.get(rec_raw, "support_status")) != "string" {
+    let recs_list = json.parse(recs_raw)
+    var slim_recs = []
+    for rec in recs_list {
+        var rec_valid bool = true
+        var slim_item = nil
+        try {
+            let r_ckey str = "" + rec.capability_key
+            let r_os str = "" + rec.target_os
+            let r_arch str = "" + rec.target_arch
+            let r_status str = "" + rec.support_status
+            if r_ckey == "" || r_os == "" || r_arch == "" || r_status == "" {
+                rec_valid = false
+            } else {
+                var r_mode str = ""
+                try { r_mode = "" + rec.access_mode } catch { r_mode = "" }
+                var r_cver str = ""
+                try { r_cver = "" + rec.contract_version } catch { r_cver = "" }
+                var r_opkg = nil
+                try { r_opkg = rec.optional_package } catch { r_opkg = nil }
+                var r_lims = []
+                try { r_lims = rec.limitations } catch { r_lims = [] }
+                slim_item = {
+                    capability_key: r_ckey,
+                    target_os: r_os,
+                    target_arch: r_arch,
+                    access_mode: r_mode,
+                    contract_version: r_cver,
+                    optional_package: r_opkg,
+                    support_status: r_status,
+                    limitations: r_lims
+                }
+            }
+        } catch {
+            rec_valid = false
+        }
+        if !rec_valid {
             return CatalogLoadResult {
                 ok: false,
                 status: "corrupted",
@@ -258,7 +288,7 @@ fn impl_load_catalog(expected_version str) CatalogLoadResult {
                 raw_json: ""
             }
         }
-        ri = ri + 1
+        slim_recs.push(slim_item)
     }
 
     if expected_version != "" && actual_ver != expected_version {
@@ -273,6 +303,8 @@ fn impl_load_catalog(expected_version str) CatalogLoadResult {
         }
     }
 
+    let compact_payload str = "{\"capabilities\":" + caps_raw + ",\"records\":" + json.stringify(slim_recs) + "}"
+
     return CatalogLoadResult {
         ok: true,
         status: "ok",
@@ -280,7 +312,7 @@ fn impl_load_catalog(expected_version str) CatalogLoadResult {
         error_message: "",
         source_label: src_label,
         version: actual_ver,
-        raw_json: raw
+        raw_json: compact_payload
     }
 }
 

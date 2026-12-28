@@ -358,12 +358,12 @@ class TestDraftExchange(unittest.TestCase):
             _, _, _, ev_exp = wl.run_window(
                 app_root=REPO_ROOT,
                 script=(
-                    "2:send:0:HandleTab:bricks,"
-                    "3:send:0:HandleFlowTemplate:lookup_to_notes,"
-                    "4:send:0:HandleComposerAdd:FpDownloadProgress,"
-                    f"5:send:0:HandleDraftExport:{p_mixed}"
+                    "4:send:0:HandleTab:bricks,"
+                    "6:send:0:HandleFlowTemplate:lookup_to_notes,"
+                    "8:send:0:HandleComposerAdd:FpDownloadProgress,"
+                    f"12:send:0:HandleDraftExport:{p_mixed}"
                 ),
-                hold_ms=3000,
+                hold_ms=4000,
                 min_frames=2,
             )
             st_exp = parse_state_map(ev_exp)
@@ -374,10 +374,10 @@ class TestDraftExchange(unittest.TestCase):
             _, _, _, ev_imp = wl.run_window(
                 app_root=REPO_ROOT,
                 script=(
-                    "2:send:0:HandleTab:bricks,"
-                    f"3:send:0:HandleDraftImport:{p_mixed}"
+                    "4:send:0:HandleTab:bricks,"
+                    f"8:send:0:HandleDraftImport:{p_mixed}"
                 ),
-                hold_ms=3000,
+                hold_ms=4000,
                 min_frames=2,
             )
             st_imp = parse_state_map(ev_imp)
@@ -454,7 +454,7 @@ class TestDraftExchange(unittest.TestCase):
             doc = {
                 "schema": "acs.studio.draft/1",
                 "draft_kind": "pure_flow",
-                "catalog_version": "0.6.0-rc1",
+                "catalog_version": "0.6.0-rc2",
                 "target": {"platform": "linux/arm64", "host": "ace-desktop"},
                 "sample_contract_id": "acs.samples/999@unknown",
                 "required_permissions": ["downloads.write", "files.reveal"],
@@ -475,12 +475,12 @@ class TestDraftExchange(unittest.TestCase):
             _, _, _, ev = wl.run_window(
                 app_root=REPO_ROOT,
                 script=(
-                    "2:send:0:HandleTab:bricks,"
-                    f"3:send:0:HandleDraftImport:{p},"
-                    "4:send:0:HandleFlowRunSim,"
-                    "5:send:0:HandleDraftRepair"
+                    "4:send:0:HandleTab:bricks,"
+                    f"6:send:0:HandleDraftImport:{p},"
+                    "12:send:0:HandleFlowRunSim,"
+                    "16:send:0:HandleDraftRepair"
                 ),
-                hold_ms=4000,
+                hold_ms=4500,
                 min_frames=2,
             )
             st = parse_state_map(ev)
@@ -496,7 +496,7 @@ class TestDraftExchange(unittest.TestCase):
             base = {
                 "schema": "acs.studio.draft/1",
                 "draft_kind": "pure_layout",
-                "catalog_version": "0.6.0-rc1",
+                "catalog_version": "0.6.0-rc2",
                 "target": {"platform": "linux/arm64", "host": "ace-desktop"},
                 "sample_contract_id": "acs.samples/1@0.6.0-rc1",
                 "required_permissions": [],
@@ -548,7 +548,7 @@ class TestDraftExchange(unittest.TestCase):
             deep_obj = {
                 "schema": "acs.studio.draft/1",
                 "draft_kind": "pure_layout",
-                "catalog_version": "0.6.0-rc1",
+                "catalog_version": "0.6.0-rc2",
                 "target": {"platform": "linux/arm64", "host": "ace-desktop"},
                 "sample_contract_id": "acs.samples/1@0.6.0-rc1",
                 "required_permissions": [],
@@ -581,7 +581,7 @@ class TestDraftExchange(unittest.TestCase):
             base = {
                 "schema": "acs.studio.draft/1",
                 "draft_kind": "pure_layout",
-                "catalog_version": "0.6.0-rc1",
+                "catalog_version": "0.6.0-rc2",
                 "target": {"platform": "linux/arm64", "host": "ace-desktop"},
                 "sample_contract_id": "acs.samples/1@0.6.0-rc1",
                 "required_permissions": [],
@@ -650,7 +650,7 @@ class TestDraftExchange(unittest.TestCase):
             bad_edge_doc = {
                 "schema": "acs.studio.draft/1",
                 "draft_kind": "pure_flow",
-                "catalog_version": "0.6.0-rc1",
+                "catalog_version": "0.6.0-rc2",
                 "target": {"platform": "linux/arm64", "host": "ace-desktop"},
                 "sample_contract_id": "acs.samples/1@0.6.0-rc1",
                 "required_permissions": [],

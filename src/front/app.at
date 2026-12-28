@@ -392,8 +392,8 @@ widget App {
         .Init -> {
             StudioStore.LoadBrickLocks()
             StudioStore.LoadFlowSamples()
-            StudioStore.LoadCatalog("0.6.0-rc1")
-            StudioStore.LoadGuides("0.6.0-rc1")
+            StudioStore.LoadCatalog("0.6.0-rc2")
+            StudioStore.LoadGuides("0.6.0-rc2")
         }
         .ToggleDark -> { .dark_mode = !.dark_mode }
         .ToggleLayout -> { StudioStore.ToggleNarrow() }
@@ -401,27 +401,37 @@ widget App {
         .KeyPrev -> { StudioStore.FocusPrev() }
         .KeyEnter -> {
             StudioStore.OpenFocused()
-            StudioStore.SetGuideMode(.store.active_guide_mode)
+            if .store.detail_tab == "guides" {
+                StudioStore.SetGuideMode(.store.active_guide_mode)
+            }
         }
         .KeyBack -> { StudioStore.BackToGallery() }
         .HandlePick(k) -> {
             StudioStore.SelectCapability(k)
-            StudioStore.SetGuideMode(.store.active_guide_mode)
+            if .store.detail_tab == "guides" {
+                StudioStore.SetGuideMode(.store.active_guide_mode)
+            }
         }
         .HandleSearch(q) -> { StudioStore.SetSearch(q) }
         .HandlePlatform(p) -> {
             StudioStore.SetPlatform(p)
-            StudioStore.SetGuideMode(.store.active_guide_mode)
+            if .store.detail_tab == "guides" {
+                StudioStore.SetGuideMode(.store.active_guide_mode)
+            }
         }
         .HandleCategory(c) -> { StudioStore.SetCategory(c) }
         .HandleReload -> {
             StudioStore.LoadCatalog(.store.expected_version)
             StudioStore.LoadGuides(.store.expected_version)
-            StudioStore.SetGuideMode(.store.active_guide_mode)
+            if .store.detail_tab == "guides" {
+                StudioStore.SetGuideMode(.store.active_guide_mode)
+            }
         }
         .HandleLoadVersion(ver) -> {
             StudioStore.LoadCatalog(ver)
-            StudioStore.SetGuideMode(.store.active_guide_mode)
+            if .store.detail_tab == "guides" {
+                StudioStore.SetGuideMode(.store.active_guide_mode)
+            }
         }
         .HandleTab(t) -> {
             StudioStore.SetDetailTab(t)

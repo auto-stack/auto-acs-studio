@@ -29,7 +29,7 @@ sys.path.insert(0, str(REPO_ROOT / "tests"))
 import verify_guides  # noqa: E402
 from studio_window import WaylandHarness, parse_state_map, resolve_auto_ui_tool  # noqa: E402
 
-CATALOG_06 = REPO_ROOT / "resources" / "catalog" / "v0.6.0-rc1" / "acs-catalog.public.json"
+CATALOG_06 = REPO_ROOT / "resources" / "catalog" / "v0.6.0-rc2" / "acs-catalog.public.json"
 GUIDES_PATH = REPO_ROOT / "resources" / "guides" / "guides-catalog.json"
 REJECT_CASES_PATH = REPO_ROOT / "tests" / "examples" / "reject_cases.json"
 SERVICE_EXAMPLE = REPO_ROOT / "tests" / "examples" / "downloads_service_readonly.py"
@@ -71,7 +71,7 @@ class TestGuidesMatrix(unittest.TestCase):
             dl_svc,
             target_platform="linux/arm64",
             target_host="ace-desktop",
-            catalog_version="0.6.0-rc1",
+            catalog_version="0.6.0-rc2",
             granted_permissions={"downloads.read"},
         )
         self.assertTrue(ok_res["runnable"])
@@ -80,7 +80,7 @@ class TestGuidesMatrix(unittest.TestCase):
             dl_svc,
             target_platform="linux/arm64",
             target_host="autoedit",
-            catalog_version="0.6.0-rc1",
+            catalog_version="0.6.0-rc2",
             granted_permissions={"downloads.read"},
         )
         self.assertFalse(wrong_host["runnable"])
@@ -91,7 +91,7 @@ class TestGuidesMatrix(unittest.TestCase):
             ql_svc,
             target_platform="windows/amd64",
             target_host="ace-desktop",
-            catalog_version="0.6.0-rc1",
+            catalog_version="0.6.0-rc2",
             granted_permissions={"lookup"},
         )
         self.assertTrue(ql_win["runnable"])
@@ -99,7 +99,7 @@ class TestGuidesMatrix(unittest.TestCase):
             ql_svc,
             target_platform="linux/arm64",
             target_host="ace-desktop",
-            catalog_version="0.6.0-rc1",
+            catalog_version="0.6.0-rc2",
             granted_permissions={"lookup"},
         )
         self.assertFalse(ql_lin["runnable"])
@@ -111,7 +111,7 @@ class TestGuidesMatrix(unittest.TestCase):
             ape_entry,
             target_platform="linux/arm64",
             target_host="autoedit",
-            catalog_version="0.6.0-rc1",
+            catalog_version="0.6.0-rc2",
             granted_permissions={"editor.read"},
             host_extension_points={"editor.syntax/v1"},
         )
@@ -120,11 +120,32 @@ class TestGuidesMatrix(unittest.TestCase):
             ape_entry,
             target_platform="linux/arm64",
             target_host="ace-desktop",
-            catalog_version="0.6.0-rc1",
+            catalog_version="0.6.0-rc2",
             granted_permissions={"editor.read"},
             host_extension_points={"editor.syntax/v1"},
         )
         self.assertFalse(ape_wrong_host["runnable"])
+
+        # v0.6.0-rc2 host capabilities & preview studio-codegen gate
+        self.assertEqual(len(cat_keys), 21)
+        rc2_ape = by_key["ape-readonly-sample"]["modes"]["ape"]
+        rc2_ape_ok = verify_guides.evaluate_entry_eligibility(
+            rc2_ape,
+            target_platform="linux/arm64",
+            target_host="ace-desktop",
+            catalog_version="0.6.0-rc2",
+            granted_permissions={"ui.render", "downloads.read"},
+            host_extension_points={"ui.status/v1"},
+        )
+        self.assertTrue(rc2_ape_ok["runnable"])
+        preview_codegen = verify_guides.evaluate_entry_eligibility(
+            by_key["studio-codegen"]["modes"]["service"],
+            target_platform="linux/arm64",
+            target_host="ace-desktop",
+            catalog_version="0.6.0-rc2",
+            granted_permissions={"studio.codegen"},
+        )
+        self.assertFalse(preview_codegen["runnable"])
 
 
 class TestGuidesExamples(unittest.TestCase):
@@ -164,14 +185,17 @@ class TestGuidesExamples(unittest.TestCase):
                 )
 
     def test_v02b_real_downloadsfp_brick_example_ace_and_vue(self):
-        # Run real isolated FpDownloadButton + FpDownloadProgress sample in headless Weston ACE
-        wl = get_wayland()
-        _, _, _, ev = wl.run_window(
-            app_root=BRICK_EXAMPLE_DIR,
-            script="2:send:0:SampleSubmit,4:send:0:ToggleState",
-            hold_ms=2500,
-            min_frames=2,
-        )
+        # Run real isolated FpDownloadButton + FpDownloadProgress sample in its own headless Weston ACE
+        wl = WaylandHarness()
+        try:
+            _, _, _, ev = wl.run_window(
+                app_root=BRICK_EXAMPLE_DIR,
+                script="2:send:0:SampleSubmit,4:send:0:ToggleState",
+                hold_ms=2500,
+                min_frames=2,
+            )
+        finally:
+            wl.close()
         raw_states = (ev.get("sessions") or [{}])[0].get("states") or [[]]
         st = {k: v for k, v in raw_states[0]}
         self.assertEqual(str(st["submit_count"]), "1")
@@ -205,12 +229,12 @@ class TestGuidesOfflineAndPrivacy(unittest.TestCase):
         _, _, _, ev = wl.run_window(
             app_root=REPO_ROOT,
             script=(
-                "2:send:0:HandlePick:downloads,"
-                "3:send:0:HandleTab:guides,"
-                "4:send:0:HandleGuideMode:ui_brick,"
-                "5:send:0:HandleCopyGuide"
+                "4:send:0:HandlePick:downloads,"
+                "6:send:0:HandleTab:guides,"
+                "16:send:0:HandleGuideMode:ui_brick,"
+                "26:send:0:HandleCopyGuide"
             ),
-            hold_ms=4000,
+            hold_ms=4500,
             min_frames=2,
         )
         st = parse_state_map(ev)
@@ -229,12 +253,12 @@ class TestGuidesOfflineAndPrivacy(unittest.TestCase):
         _, _, _, ev_host = wl.run_window(
             app_root=REPO_ROOT,
             script=(
-                "2:send:0:HandlePick:downloads,"
-                "3:send:0:HandleTab:guides,"
-                "4:send:0:HandleGuideMode:ui_brick,"
-                "6:send:0:HandleHost:autoedit"
+                "4:send:0:HandlePick:downloads,"
+                "6:send:0:HandleTab:guides,"
+                "16:send:0:HandleGuideMode:ui_brick,"
+                "26:send:0:HandleHost:autoedit"
             ),
-            hold_ms=4000,
+            hold_ms=4500,
             min_frames=2,
         )
         st_h = parse_state_map(ev_host)
@@ -255,7 +279,7 @@ class TestGuidesOfflineAndPrivacy(unittest.TestCase):
             tampered["guides"][0]["modes"]["service"],
             target_platform="linux/arm64",
             target_host="ace-desktop",
-            catalog_version="0.6.0-rc1",
+            catalog_version="0.6.0-rc2",
         )
         self.assertFalse(elig_t["runnable"])
 
@@ -287,6 +311,30 @@ class TestGuidesOfflineAndPrivacy(unittest.TestCase):
                 ("local_path", str(p1), "GUIDES_PRIVACY_REJECTED"),
                 ("password_cred", str(p2), "GUIDES_PRIVACY_REJECTED"),
                 ("tampered_digest", str(p3), "GUIDES_DIGEST_MISMATCH"),
+            ]:
+                with self.subTest(case=label):
+                    _, _, _, ev = wl.run_window(
+                        app_root=REPO_ROOT,
+                        env_extra={"ACS_STUDIO_GUIDES_PATH": bad_p},
+                        hold_ms=2000,
+                        min_frames=2,
+                    )
+                    st = parse_state_map(ev)
+                    self.assertNotEqual(st["st_guide_status"], "ok")
+                    self.assertIn(exp_code, st["st_guide_error"])
+                    self.assertIs(st["st_guide_runnable"], False)
+
+    def test_v03e_missing_evidence_and_traversal_rejected(self):
+        gdoc = json.loads(GUIDES_PATH.read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory(prefix="acs-bad-guide2-") as td:
+            td_p = Path(td)
+            missing_ev = copy.deepcopy(gdoc)
+            del missing_ev["guides"][0]["modes"]["service"]["evidence"]
+            p4 = td_p / "missing_ev.json"
+            p4.write_text(json.dumps(missing_ev), encoding="utf-8")
+
+            wl = get_wayland()
+            for label, bad_p, exp_code in [
                 ("missing_evidence", str(p4), "GUIDES_SCHEMA_INVALID"),
                 ("traversal", str(REPO_ROOT / "resources/guides/../guides/guides-catalog.json"), "GUIDES_PATH_INVALID"),
             ]:
@@ -294,7 +342,7 @@ class TestGuidesOfflineAndPrivacy(unittest.TestCase):
                     _, _, _, ev = wl.run_window(
                         app_root=REPO_ROOT,
                         env_extra={"ACS_STUDIO_GUIDES_PATH": bad_p},
-                        hold_ms=2500,
+                        hold_ms=2000,
                         min_frames=2,
                     )
                     st = parse_state_map(ev)
@@ -307,11 +355,11 @@ class TestGuidesOfflineAndPrivacy(unittest.TestCase):
         _, _, _, ev = wl.run_window(
             app_root=REPO_ROOT,
             script=(
-                "2:send:0:HandlePick:downloads,"
-                "3:send:0:HandleTab:guides,"
-                "4:send:0:KeyBack,"
-                "5:send:0:KeyNext,"
-                "6:send:0:KeyEnter"
+                "4:send:0:HandlePick:downloads,"
+                "6:send:0:HandleTab:guides,"
+                "16:send:0:KeyBack,"
+                "18:send:0:KeyNext,"
+                "20:send:0:KeyEnter"
             ),
             hold_ms=3500,
             min_frames=2,

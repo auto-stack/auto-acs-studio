@@ -10,8 +10,8 @@ use flows.project_gen: is_valid_proj_app_name, summarize_scaffold_files, collect
 
 store StudioStore {
     model {
-        var catalog_version str = "0.6.0-rc1"
-        var expected_version str = "0.6.0-rc1"
+        var catalog_version str = "0.6.0-rc2"
+        var expected_version str = "0.6.0-rc2"
         var catalog_source str = "bundled"
         var catalog_status str = "loading"
         var catalog_error_code str = ""
