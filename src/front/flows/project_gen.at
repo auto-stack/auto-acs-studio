@@ -3,14 +3,27 @@
 // Pure frontend validation & summary builders: NEVER touches disk or executes real operations.
 
 pub fn is_valid_proj_app_name(name str) bool {
-    if name.len() < 2 || name.len() > 40 {
+    let n int = name.len()
+    if n < 2 || n > 40 {
         return false
     }
-    if name.contains(" ") || name.contains("/") || name.contains("\\") || name.contains("..") || name.contains("\n") || name.contains("\t") {
+    let lower_alpha str = "abcdefghijklmnopqrstuvwxyz"
+    let allowed str = "abcdefghijklmnopqrstuvwxyz0123456789-"
+    let first str = name.slice(0, 1)
+    let last str = name.slice(n - 1, n)
+    if !lower_alpha.contains(first) {
         return false
     }
-    if name.starts_with("-") || name.ends_with("-") {
+    if last == "-" || !allowed.contains(last) {
         return false
+    }
+    var i int = 0
+    for i < n {
+        let ch str = name.slice(i, i + 1)
+        if !allowed.contains(ch) {
+            return false
+        }
+        i = i + 1
     }
     return true
 }

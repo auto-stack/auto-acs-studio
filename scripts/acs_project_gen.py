@@ -10,18 +10,19 @@ Implements:
 from __future__ import annotations
 
 import argparse
-from collections import deque
+from contextlib import contextmanager
 import difflib
+import fcntl
 import hashlib
+import heapq
 import json
 import os
 from pathlib import Path
 import re
 import secrets
-import shutil
 import sys
 import tempfile
-from typing import Any
+from typing import Any, Iterator
 
 CODEGEN_SCHEMA = "acs.studio.codegen/1"
 MERGE_SCHEMA = "acs.studio.merge/1"
@@ -35,36 +36,56 @@ MAX_INSTANCES = 16
 MAX_NODES = 16
 MAX_EDGES = 24
 
-APP_NAME_RE = re.compile(r"^[a-z][a-z0-9-]{1,39}$")
+APP_NAME_RE = re.compile(r"^[a-z][a-z0-9-]{0,38}[a-z0-9]$")
 PRINCIPAL_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 TX_ID_RE = re.compile(r"^tx-[0-9a-f]{12,32}$")
 HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
-SAFE_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
+SAFE_ID_RE = re.compile(r"^[A-Za-z0-9._:/-]{1,64}$")
+STRICT_TOKEN_RE = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
 
-FORBIDDEN_SUBSTRINGS = (
-    "\"token\"",
-    "\"secret\"",
-    "\"password\"",
-    "\"credential\"",
-    "\"credentials\"",
-    "\"api_key\"",
-    "\"private_key\"",
-    "\"auth_header\"",
-    "\"grant_token\"",
-    "\"creator_grant\"",
-    "\"inherited_grant\"",
-    "\"script\"",
-    "\"exec\"",
-    "\"shell\"",
+FORBIDDEN_GRANT_KEYS = frozenset({
+    "grant_token",
+    "creator_grant",
+    "inherited_grant",
+    "grants",
+    "creator_grants",
+    "inherited_grants",
+})
+
+FORBIDDEN_SECRET_KEY_FRAGMENTS = (
+    "token",
+    "secret",
+    "password",
+    "passwd",
+    "credential",
+    "api_key",
+    "private_key",
+    "auth_header",
+    "authorization",
+    "script",
+    "exec",
+    "shell",
+    "command",
+)
+
+FORBIDDEN_VALUE_FRAGMENTS = (
     "bearer ",
+    "file://",
     "/home/",
     "/users/",
+    "/etc/",
+    "/root/",
     "c:\\",
     "d:\\",
+    "ghp_",
+    "sk-",
 )
 
 MANAGED_START_RE = re.compile(r"^// @acs-managed:start:([a-z0-9_-]+)$")
 MANAGED_END_RE = re.compile(r"^// @acs-managed:end:([a-z0-9_-]+)$")
+
+DISALLOWED_CHARS_RE = re.compile(r"[\x00-\x1f\x7f\x85\u2028\u2029]")
+LINE_SPLIT_RE = re.compile(r"[^\r\n]*(?:\r\n|\n|\r|$)")
 
 
 def sha256_bytes(data: bytes) -> str:
@@ -79,15 +100,31 @@ def canonical_json(obj: Any) -> str:
     return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
-def has_path_hazard(raw: str) -> bool:
-    if not raw or "\x00" in raw or "\n" in raw or "\r" in raw:
+def has_path_hazard(raw: str, *, allow_abs: bool = True) -> bool:
+    if not raw or DISALLOWED_CHARS_RE.search(raw):
         return True
-    parts = Path(raw).parts
-    return ".." in parts
+    p = Path(raw)
+    if not allow_abs and (p.is_absolute() or raw.startswith(("/", "\\")) or ":" in p.parts[0]):
+        return True
+    return ".." in p.parts
+
+
+def has_symlink_ancestor(path: Path) -> bool:
+    """Check leaf AND every ancestor component for symlinks (works even on non-existent / dangling targets)."""
+    p = Path(os.path.abspath(str(path)))
+    cur = p
+    while True:
+        if cur.is_symlink():
+            return True
+        parent = cur.parent
+        if parent == cur:
+            break
+        cur = parent
+    return False
 
 
 def contains_symlink_in_tree(root: Path) -> bool:
-    if root.is_symlink():
+    if has_symlink_ancestor(root):
         return True
     if not root.exists():
         return False
@@ -100,9 +137,9 @@ def contains_symlink_in_tree(root: Path) -> bool:
 
 
 def ensure_no_symlink_ancestors_within(base: Path, rel: Path) -> bool:
-    cur = base
-    if cur.is_symlink():
+    if has_symlink_ancestor(base):
         return False
+    cur = base
     for part in rel.parts:
         cur = cur / part
         if cur.is_symlink():
@@ -110,15 +147,30 @@ def ensure_no_symlink_ancestors_within(base: Path, rel: Path) -> bool:
     return True
 
 
-def write_atomic_text(path: Path, content: str, mode: int | None = None) -> None:
+def resolve_within_target(target_dir: Path, rel: str) -> Path | None:
+    if has_path_hazard(rel, allow_abs=False):
+        return None
+    rel_path = Path(rel)
+    if not ensure_no_symlink_ancestors_within(target_dir, rel_path):
+        return None
+    base_res = target_dir.resolve()
+    cand = (base_res / rel_path).resolve()
+    try:
+        cand.relative_to(base_res)
+    except ValueError:
+        return None
+    return cand
+
+
+def write_atomic_bytes(path: Path, data: bytes, mode: int | None = None) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(prefix=".acs-tmp-", dir=str(path.parent))
     tmp_path = Path(tmp_name)
     try:
         if mode is not None:
             os.fchmod(fd, mode)
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
-            f.write(content)
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
             f.flush()
             os.fsync(f.fileno())
         os.replace(tmp_path, path)
@@ -130,30 +182,121 @@ def write_atomic_text(path: Path, content: str, mode: int | None = None) -> None
         raise
 
 
+def write_atomic_text(path: Path, content: str, mode: int | None = None) -> None:
+    write_atomic_bytes(path, content.encode("utf-8"), mode=mode)
+
+
+def split_lines_exact(text: str) -> list[tuple[str, str]]:
+    """Split text ONLY on \\r\\n, \\n, \\r (NOT \\x0b/\\u2028) returning [(content, eol), ...]."""
+    out: list[tuple[str, str]] = []
+    pos = 0
+    n = len(text)
+    while pos < n:
+        m = LINE_SPLIT_RE.match(text, pos)
+        if not m or m.end() == pos:
+            break
+        seg = m.group(0)
+        pos = m.end()
+        if seg.endswith("\r\n"):
+            out.append((seg[:-2], "\r\n"))
+        elif seg.endswith("\n"):
+            out.append((seg[:-1], "\n"))
+        elif seg.endswith("\r"):
+            out.append((seg[:-1], "\r"))
+        else:
+            out.append((seg, ""))
+    return out
+
+
+def scan_decoded_security(obj: Any) -> tuple[str, str]:
+    """Recursively scan decoded JSON keys and values (catches Unicode escapes like \\u0074oken)."""
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if not isinstance(k, str):
+                return "DRAFT_SCHEMA_INVALID", "Non-string JSON object key."
+            if DISALLOWED_CHARS_RE.search(k):
+                return "DRAFT_SECURITY_REJECTED", "Control or line-separator characters rejected in draft keys."
+            kl = k.lower()
+            if kl in FORBIDDEN_GRANT_KEYS:
+                return "INHERITED_GRANT_FORBIDDEN", f"Draft rejected: forbidden grant field '{k}'."
+            for frag in FORBIDDEN_SECRET_KEY_FRAGMENTS:
+                if frag in kl:
+                    return "DRAFT_SECURITY_REJECTED", f"Draft rejected: forbidden security key '{k}'."
+            ec, em = scan_decoded_security(v)
+            if ec:
+                return ec, em
+    elif isinstance(obj, list):
+        for item in obj:
+            ec, em = scan_decoded_security(item)
+            if ec:
+                return ec, em
+    elif isinstance(obj, str):
+        if DISALLOWED_CHARS_RE.search(obj):
+            return "DRAFT_SECURITY_REJECTED", "Control or Unicode line-separator characters rejected in draft strings."
+        low = obj.lower()
+        for frag in FORBIDDEN_VALUE_FRAGMENTS:
+            if frag in low:
+                return "DRAFT_SECURITY_REJECTED", "Draft rejected: embedded host path, URI, or credential detected."
+        for g in ("inherited_grant", "creator_grant", "grant_token"):
+            if g in low:
+                return "INHERITED_GRANT_FORBIDDEN", "Draft rejected: embedded grant reference detected."
+    return "", ""
+
+
+def compute_topo_order(nodes: list[dict[str, Any]], edges: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
+    node_map = {nd["node_id"]: nd for nd in nodes}
+    adj: dict[str, list[str]] = {nid: [] for nid in node_map}
+    indeg: dict[str, int] = {nid: 0 for nid in node_map}
+    for ed in edges:
+        adj[ed["from_node"]].append(ed["to_node"])
+        indeg[ed["to_node"]] += 1
+    heap = [nid for nid, d in indeg.items() if d == 0]
+    heapq.heapify(heap)
+    ordered: list[dict[str, Any]] = []
+    while heap:
+        cur = heapq.heappop(heap)
+        ordered.append(node_map[cur])
+        for nxt in adj[cur]:
+            indeg[nxt] -= 1
+            if indeg[nxt] == 0:
+                heapq.heappush(heap, nxt)
+    if len(ordered) != len(node_map):
+        return None
+    return ordered
+
+
 def validate_draft(raw_text: str) -> tuple[dict[str, Any] | None, str, str]:
     if not raw_text or not raw_text.strip():
         return None, "DRAFT_EMPTY", "Draft file is empty."
     if len(raw_text.encode("utf-8")) > MAX_DRAFT_BYTES:
         return None, "DRAFT_SIZE_EXCEEDED", "Draft exceeds 32768-byte limit."
-    lower = raw_text.lower()
-    for bad in FORBIDDEN_SUBSTRINGS:
-        if bad in lower:
-            return (
-                None,
-                "DRAFT_SECURITY_REJECTED",
-                "Draft rejected: embedded grants, credentials, host paths, or executable payload detected.",
-            )
     try:
         doc = json.loads(raw_text)
     except Exception as exc:
         return None, "DRAFT_CORRUPTED", f"Draft JSON parse error: {exc}"
     if not isinstance(doc, dict):
         return None, "DRAFT_CORRUPTED", "Draft root must be a JSON object."
+
+    # Post-parse recursive security check (defeats JSON Unicode escapes!)
+    sec_code, sec_msg = scan_decoded_security(doc)
+    if sec_code:
+        return None, sec_code, sec_msg
+
     schema = doc.get("schema")
     if schema == "acs-design-sample/1":
         return None, "DRAFT_PROTOTYPE_UNSUPPORTED", "Prototype format acs-design-sample/1 requires explicit conversion."
     if schema != DRAFT_SCHEMA:
         return None, "DRAFT_SCHEMA_UNSUPPORTED", f"Unsupported draft schema '{schema}'."
+
+    cat_ver = doc.get("catalog_version", "0.6.0-rc1")
+    if not isinstance(cat_ver, str) or not STRICT_TOKEN_RE.match(cat_ver):
+        return None, "DRAFT_SCHEMA_INVALID", "catalog_version must match strict safe token format."
+
+    req_perms = doc.get("required_permissions", [])
+    if not isinstance(req_perms, list) or not all(
+        isinstance(p, str) and STRICT_TOKEN_RE.match(p) for p in req_perms
+    ):
+        return None, "DRAFT_SCHEMA_INVALID", "required_permissions must be a list of valid permission identifiers."
 
     target = doc.get("target")
     layout = doc.get("layout")
@@ -171,7 +314,19 @@ def validate_draft(raw_text: str) -> tuple[dict[str, Any] | None, str, str]:
     if len(instances) == 0 and len(nodes) == 0:
         return None, "DRAFT_EMPTY_CONTENT", "Draft has neither layout instances nor flow nodes."
 
-    # Validate node IDs, capabilities, operations, permissions
+    # Strictly validate layout.instances
+    for inst in instances:
+        if not isinstance(inst, dict):
+            return None, "DRAFT_SCHEMA_INVALID", "Layout instance must be an object."
+        for req_k in ("instance_id", "capability_key", "brick_id", "slot"):
+            val = inst.get(req_k)
+            if not isinstance(val, str) or not STRICT_TOKEN_RE.match(val):
+                return None, "DRAFT_SCHEMA_INVALID", f"Layout instance field '{req_k}' invalid."
+        for opt_k in ("dep_name", "kind", "state_mode"):
+            val = inst.get(opt_k, "")
+            if not isinstance(val, str) or (val and not STRICT_TOKEN_RE.match(val)):
+                return None, "DRAFT_SCHEMA_INVALID", f"Layout instance field '{opt_k}' invalid."
+
     node_map: dict[str, dict[str, Any]] = {}
     for nd in nodes:
         if not isinstance(nd, dict):
@@ -183,23 +338,21 @@ def validate_draft(raw_text: str) -> tuple[dict[str, Any] | None, str, str]:
         perm = nd.get("required_permission", "")
         if (
             not isinstance(nid, str)
-            or not SAFE_ID_RE.match(nid)
+            or not STRICT_TOKEN_RE.match(nid)
             or not isinstance(cap, str)
-            or not SAFE_ID_RE.match(cap)
+            or not STRICT_TOKEN_RE.match(cap)
             or not isinstance(op, str)
-            or not SAFE_ID_RE.match(op)
+            or not STRICT_TOKEN_RE.match(op)
             or not isinstance(ver, str)
-            or not ver.strip()
+            or not STRICT_TOKEN_RE.match(ver)
             or not isinstance(perm, str)
+            or (perm != "" and not STRICT_TOKEN_RE.match(perm))
         ):
             return None, "DRAFT_SCHEMA_INVALID", "Flow node missing or invalid required fields."
         if nid in node_map:
             return None, "FLOW_DUPLICATE_NODE", f"Duplicate node_id '{nid}'."
         node_map[nid] = nd
 
-    # Validate edges: endpoints exist, no self-loop, no type/version mismatch, acyclic DAG
-    adj: dict[str, list[str]] = {nid: [] for nid in node_map}
-    indeg: dict[str, int] = {nid: 0 for nid in node_map}
     seen_edges: set[str] = set()
     for ed in edges:
         if not isinstance(ed, dict):
@@ -213,24 +366,26 @@ def validate_draft(raw_text: str) -> tuple[dict[str, Any] | None, str, str]:
         exp_ver = ed.get("expected_version")
         if (
             not isinstance(eid, str)
-            or not SAFE_ID_RE.match(eid)
+            or not STRICT_TOKEN_RE.match(eid)
             or eid in seen_edges
             or fn not in node_map
             or tn not in node_map
             or not isinstance(ff, str)
-            or not ff
+            or not STRICT_TOKEN_RE.match(ff)
             or not isinstance(tf, str)
-            or not tf
+            or not STRICT_TOKEN_RE.match(tf)
             or not isinstance(ft, str)
-            or not ft
+            or not STRICT_TOKEN_RE.match(ft)
             or not isinstance(exp_ver, str)
-            or not exp_ver
+            or not STRICT_TOKEN_RE.match(exp_ver)
         ):
             return None, "FLOW_EDGE_INVALID", f"Invalid edge '{eid}'."
         if fn == tn:
             return None, "FLOW_CYCLE_DETECTED", f"Self-loop detected on node '{fn}'."
-        # Type incompatibility check (e.g. image_attachment -> download_url)
-        if ft == "image_attachment" and "url" in tf.lower():
+        tf_l = tf.lower()
+        if (ft == "image_attachment" and ("url" in tf_l or "text" in tf_l)) or (
+            ft == "file_ref" and "url" in tf_l
+        ):
             return None, "FLOW_TYPE_MISMATCH", f"Incompatible field binding {ff} ({ft}) -> {tf}."
         if node_map[tn]["interface_version"] != exp_ver:
             return (
@@ -239,32 +394,16 @@ def validate_draft(raw_text: str) -> tuple[dict[str, Any] | None, str, str]:
                 f"Edge '{eid}' expects version {exp_ver} but target node '{tn}' uses {node_map[tn]['interface_version']}.",
             )
         seen_edges.add(eid)
-        adj[fn].append(tn)
-        indeg[tn] += 1
 
-    # Kahn topological cycle check
-    q = deque([nid for nid, d in indeg.items() if d == 0])
-    visited = 0
-    while q:
-        cur = q.popleft()
-        visited += 1
-        for nxt in adj[cur]:
-            indeg[nxt] -= 1
-            if indeg[nxt] == 0:
-                q.append(nxt)
-    if visited != len(node_map):
+    if compute_topo_order(nodes, edges) is None:
         return None, "FLOW_CYCLE_DETECTED", "Flow graph contains a cycle and cannot be compiled."
 
     return doc, "", ""
 
 
 def safe_auto_str(s: str) -> str:
-    return (
-        s.replace("\\", "\\\\")
-        .replace("\"", "\\\"")
-        .replace("\n", " ")
-        .replace("\r", " ")
-    )
+    cleaned = DISALLOWED_CHARS_RE.sub(" ", s)
+    return cleaned.replace("\\", "\\\\").replace("\"", "\\\"").replace("`", "")
 
 
 def managed_block(block_id: str, body_lines: list[str]) -> str:
@@ -275,12 +414,11 @@ def managed_block(block_id: str, body_lines: list[str]) -> str:
 
 
 def parse_managed_blocks(content: str) -> tuple[dict[str, str], str]:
-    """Return ({block_id: full_block_text}, error_message)."""
-    lines = content.splitlines()
+    """Return ({block_id: normalized_block_text}, error_message) using exact LF/CRLF splitting."""
     blocks: dict[str, str] = {}
     cur_id: str | None = None
     cur_lines: list[str] = []
-    for line in lines:
+    for line, _eol in split_lines_exact(content):
         m_start = MANAGED_START_RE.match(line)
         m_end = MANAGED_END_RE.match(line)
         if m_start:
@@ -307,45 +445,49 @@ def parse_managed_blocks(content: str) -> tuple[dict[str, str], str]:
 
 
 def replace_managed_blocks(existing: str, new_blocks: dict[str, str]) -> tuple[str, list[str], str]:
-    """Replace existing managed blocks in-place while preserving ALL user code outside markers verbatim."""
-    lines = existing.splitlines()
-    out_lines: list[str] = []
+    """Replace existing managed blocks in-place while preserving EVERY byte & EOL outside markers."""
+    pairs = split_lines_exact(existing)
+    out_chunks: list[str] = []
     replaced: set[str] = set()
     cur_id: str | None = None
-    for line in lines:
+    cur_start_eol = "\n"
+
+    for line, eol in pairs:
         m_start = MANAGED_START_RE.match(line)
         m_end = MANAGED_END_RE.match(line)
         if m_start:
             if cur_id is not None:
                 return "", [], f"Nested managed marker inside '{cur_id}'."
             cur_id = m_start.group(1)
-            if cur_id in new_blocks:
-                out_lines.extend(new_blocks[cur_id].splitlines())
-                replaced.add(cur_id)
-            else:
-                out_lines.append(line)
+            cur_start_eol = eol or "\n"
+            if cur_id not in new_blocks:
+                out_chunks.append(line + eol)
         elif m_end:
             bid = m_end.group(1)
             if cur_id != bid:
                 return "", [], f"Mismatched end marker '{bid}'."
-            if cur_id not in new_blocks:
-                out_lines.append(line)
+            if cur_id in new_blocks:
+                nb_lines = new_blocks[cur_id].split("\n")
+                for idx, nbl in enumerate(nb_lines):
+                    seg_eol = eol if idx == len(nb_lines) - 1 else cur_start_eol
+                    out_chunks.append(nbl + seg_eol)
+                replaced.add(cur_id)
+            else:
+                out_chunks.append(line + eol)
             cur_id = None
         else:
             if cur_id is None or cur_id not in new_blocks:
-                out_lines.append(line)
+                out_chunks.append(line + eol)
     if cur_id is not None:
         return "", [], f"Unclosed managed marker '{cur_id}'."
     missing = sorted(set(new_blocks.keys()) - replaced)
-    result = "\n".join(out_lines) + ("\n" if existing.endswith("\n") or out_lines else "")
-    return result, missing, ""
+    return "".join(out_chunks), missing, ""
 
 
 def collect_capabilities(doc: dict[str, Any]) -> list[str]:
     caps: set[str] = set()
     for inst in doc["layout"]["instances"]:
-        if isinstance(inst, dict) and isinstance(inst.get("capability_key"), str) and inst["capability_key"]:
-            caps.add(inst["capability_key"])
+        caps.add(inst["capability_key"])
     for nd in doc["flow"]["nodes"]:
         caps.add(nd["capability_key"])
     return sorted(caps)
@@ -354,17 +496,25 @@ def collect_capabilities(doc: dict[str, Any]) -> list[str]:
 def collect_permissions(doc: dict[str, Any]) -> list[str]:
     perms: set[str] = set()
     for p in doc.get("required_permissions", []):
-        if isinstance(p, str) and p:
+        if p:
             perms.add(p)
     for nd in doc["flow"]["nodes"]:
         p = nd.get("required_permission", "")
-        if isinstance(p, str) and p:
+        if p:
             perms.add(p)
     return sorted(perms)
 
 
+def check_rendered_output_security(files: dict[str, str]) -> tuple[bool, str]:
+    for rel, content in files.items():
+        low = content.lower()
+        for bad in FORBIDDEN_VALUE_FRAGMENTS:
+            if bad in low:
+                return False, f"Generated {rel} contained forbidden token."
+    return True, ""
+
+
 def render_generated_project(app_name: str, doc: dict[str, Any]) -> dict[str, str]:
-    """Deterministically render a buildable AutoUI project from a validated draft."""
     caps = collect_capabilities(doc)
     perms = collect_permissions(doc)
     nodes = doc["flow"]["nodes"]
@@ -430,11 +580,7 @@ def render_generated_project(app_name: str, doc: dict[str, Any]) -> dict[str, st
             "}",
         ],
     )
-    api_at = (
-        f"// src/back/api.at — Generated ACS bindings ({CODEGEN_SCHEMA})\n\n"
-        + api_block
-        + "\n"
-    )
+    api_at = f"// src/back/api.at — Generated ACS bindings ({CODEGEN_SCHEMA})\n\n" + api_block + "\n"
 
     store_block = managed_block(
         "acs-store-state",
@@ -481,10 +627,10 @@ def render_generated_project(app_name: str, doc: dict[str, Any]) -> dict[str, st
         "acs-app-summary",
         [
             f'            text "ACS App: {title_str}" {{}}',
-            '            text .store.acs_capabilities {}',
-            '            text .store.acs_permissions {}',
-            '            text .store.acs_flow_nodes {}',
-            '            text .store.acs_status {}',
+            "            text .store.acs_capabilities {}",
+            "            text .store.acs_permissions {}",
+            "            text .store.acs_flow_nodes {}",
+            "            text .store.acs_status {}",
         ],
     )
     app_at = (
@@ -562,8 +708,8 @@ def detect_existing_app_name(target_dir: Path) -> str | None:
     pac = target_dir / "pac.at"
     if pac.is_file() and not pac.is_symlink():
         try:
-            for line in pac.read_text(encoding="utf-8").splitlines():
-                m = re.match(r'^name:\s*"([a-z][a-z0-9-]{1,39})"$', line.strip())
+            for line, _ in split_lines_exact(pac.read_text(encoding="utf-8")):
+                m = re.match(r'^name:\s*"([a-z][a-z0-9-]{0,38}[a-z0-9])"$', line.strip())
                 if m:
                     return m.group(1)
         except Exception:
@@ -571,17 +717,30 @@ def detect_existing_app_name(target_dir: Path) -> str | None:
     return None
 
 
+def read_utf8_safe(path: Path) -> tuple[str | None, str]:
+    try:
+        return path.read_bytes().decode("utf-8"), ""
+    except UnicodeDecodeError:
+        return None, "NON_UTF8_FILE"
+    except OSError:
+        return None, "IO_READ_ERROR"
+
+
 def build_scaffold_plan(draft_path: Path, app_name: str, target_dir: Path) -> dict[str, Any]:
     if not APP_NAME_RE.match(app_name):
-        return {"ok": False, "status": "invalid_input", "error_code": "INVALID_APP_NAME", "error": "app_name must match ^[a-z][a-z0-9-]{1,39}$"}
+        return {"ok": False, "status": "invalid_input", "error_code": "INVALID_APP_NAME", "error": "app_name must match ^[a-z][a-z0-9-]{0,38}[a-z0-9]$"}
     if has_path_hazard(str(draft_path)) or has_path_hazard(str(target_dir)):
         return {"ok": False, "status": "invalid_path", "error_code": "PATH_HAZARD", "error": "Path traversal or control characters rejected."}
-    if draft_path.is_symlink() or not draft_path.is_file():
-        return {"ok": False, "status": "missing", "error_code": "DRAFT_MISSING", "error": "Draft file missing or symlink."}
-    if contains_symlink_in_tree(target_dir):
-        return {"ok": False, "status": "rejected", "error_code": "SYMLINK_REJECTED", "error": "Symlink detected in target directory."}
+    if has_symlink_ancestor(draft_path) or not draft_path.is_file():
+        return {"ok": False, "status": "rejected", "error_code": "DRAFT_MISSING_OR_SYMLINK", "error": "Draft file missing or symlink."}
+    if has_symlink_ancestor(target_dir) or contains_symlink_in_tree(target_dir):
+        return {"ok": False, "status": "rejected", "error_code": "SYMLINK_REJECTED", "error": "Symlink detected in target directory or ancestor."}
+    if target_dir.exists() and not target_dir.is_dir():
+        return {"ok": False, "status": "rejected", "error_code": "TARGET_NOT_DIRECTORY", "error": "Target path exists and is not a directory."}
 
-    raw = draft_path.read_text(encoding="utf-8")
+    raw, rerr = read_utf8_safe(draft_path)
+    if raw is None:
+        return {"ok": False, "status": "rejected", "error_code": rerr, "error": "Failed to read UTF-8 draft."}
     doc, err_code, err_msg = validate_draft(raw)
     if doc is None:
         return {"ok": False, "status": "rejected", "error_code": err_code, "error": err_msg}
@@ -591,12 +750,9 @@ def build_scaffold_plan(draft_path: Path, app_name: str, target_dir: Path) -> di
     lock_doc = compute_lock_doc(app_name, draft_sha, files)
     files[LOCK_FILE] = json.dumps(lock_doc, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
 
-    # Security check: ensure generated output itself contains no forbidden host paths or secrets
-    for rel, content in files.items():
-        low = content.lower()
-        for bad in ("/home/", "/users/", "bearer ", "private_key", "api_key"):
-            if bad in low:
-                return {"ok": False, "status": "rejected", "error_code": "OUTPUT_SECURITY_VIOLATION", "error": f"Generated {rel} contained forbidden token."}
+    sec_ok, sec_msg = check_rendered_output_security(files)
+    if not sec_ok:
+        return {"ok": False, "status": "rejected", "error_code": "OUTPUT_SECURITY_VIOLATION", "error": sec_msg}
 
     target_non_empty = target_dir.exists() and any(target_dir.iterdir())
     file_entries = [
@@ -631,14 +787,16 @@ def build_scaffold_plan(draft_path: Path, app_name: str, target_dir: Path) -> di
 def build_merge_plan(draft_path: Path, target_dir: Path, app_name_override: str | None = None) -> dict[str, Any]:
     if has_path_hazard(str(draft_path)) or has_path_hazard(str(target_dir)):
         return {"ok": False, "status": "invalid_path", "error_code": "PATH_HAZARD", "error": "Path traversal or control characters rejected."}
-    if draft_path.is_symlink() or not draft_path.is_file():
-        return {"ok": False, "status": "missing", "error_code": "DRAFT_MISSING", "error": "Draft file missing or symlink."}
+    if has_symlink_ancestor(draft_path) or not draft_path.is_file():
+        return {"ok": False, "status": "rejected", "error_code": "DRAFT_MISSING_OR_SYMLINK", "error": "Draft file missing or symlink."}
+    if has_symlink_ancestor(target_dir) or contains_symlink_in_tree(target_dir):
+        return {"ok": False, "status": "rejected", "error_code": "SYMLINK_REJECTED", "error": "Symlink detected in target directory or ancestor."}
     if not target_dir.exists() or not target_dir.is_dir():
         return {"ok": False, "status": "missing", "error_code": "TARGET_MISSING", "error": "Target project directory does not exist."}
-    if contains_symlink_in_tree(target_dir):
-        return {"ok": False, "status": "rejected", "error_code": "SYMLINK_REJECTED", "error": "Symlink detected in target directory."}
 
-    raw = draft_path.read_text(encoding="utf-8")
+    raw, rerr = read_utf8_safe(draft_path)
+    if raw is None:
+        return {"ok": False, "status": "rejected", "error_code": rerr, "error": "Failed to read UTF-8 draft."}
     doc, err_code, err_msg = validate_draft(raw)
     if doc is None:
         return {"ok": False, "status": "rejected", "error_code": err_code, "error": err_msg}
@@ -649,15 +807,32 @@ def build_merge_plan(draft_path: Path, target_dir: Path, app_name_override: str 
 
     draft_sha = sha256_text(raw)
     generated = render_generated_project(app_name, doc)
+    sec_ok, sec_msg = check_rendered_output_security(generated)
+    if not sec_ok:
+        return {"ok": False, "status": "rejected", "error_code": "OUTPUT_SECURITY_VIOLATION", "error": sec_msg}
 
-    # Load existing lock file (if present)
     lock_path = target_dir / LOCK_FILE
     lock_blocks: dict[str, dict[str, str]] = {}
     lock_present = False
+    existing_fingerprints: dict[str, str] = {}
     if lock_path.exists():
+        lock_raw, lerr = read_utf8_safe(lock_path)
+        if lock_raw is None:
+            return {"ok": False, "status": "rejected", "error_code": "LOCK_CORRUPTED", "error": f"Failed to read {LOCK_FILE}: {lerr}"}
+        existing_fingerprints[LOCK_FILE] = sha256_text(lock_raw)
         try:
-            lk = json.loads(lock_path.read_text(encoding="utf-8"))
-            if isinstance(lk, dict) and lk.get("schema") == CODEGEN_SCHEMA and isinstance(lk.get("managed_blocks"), dict):
+            lk = json.loads(lock_raw)
+            if (
+                isinstance(lk, dict)
+                and lk.get("schema") == CODEGEN_SCHEMA
+                and isinstance(lk.get("managed_blocks"), dict)
+                and all(
+                    isinstance(k, str)
+                    and isinstance(v, dict)
+                    and all(isinstance(bk, str) and isinstance(bv, str) for bk, bv in v.items())
+                    for k, v in lk["managed_blocks"].items()
+                )
+            ):
                 lock_blocks = lk["managed_blocks"]
                 lock_present = True
             else:
@@ -668,7 +843,6 @@ def build_merge_plan(draft_path: Path, target_dir: Path, app_name_override: str 
     merged_files: dict[str, str] = {}
     diffs: list[dict[str, Any]] = []
     conflicts: list[dict[str, Any]] = []
-    existing_fingerprints: dict[str, str] = {}
 
     for rel in sorted(generated.keys()):
         if not ensure_no_symlink_ancestors_within(target_dir, Path(rel)):
@@ -687,10 +861,11 @@ def build_merge_plan(draft_path: Path, target_dir: Path, app_name_override: str 
             diffs.append({"path": rel, "action": "create", "changed": True, "diff": diff_text})
             continue
 
-        cur_content = dest.read_text(encoding="utf-8")
+        cur_content, cerr = read_utf8_safe(dest)
+        if cur_content is None:
+            return {"ok": False, "status": "rejected", "error_code": cerr, "error": f"Existing file {rel} is not valid UTF-8."}
         existing_fingerprints[rel] = sha256_text(cur_content)
 
-        # Files without managed markers (e.g. README.md) are preserved untouched if user already owns them
         if not gen_blocks:
             merged_files[rel] = cur_content
             diffs.append({"path": rel, "action": "preserve_user_file", "changed": False, "diff": ""})
@@ -743,20 +918,20 @@ def build_merge_plan(draft_path: Path, target_dir: Path, app_name_override: str 
             )
         diffs.append({"path": rel, "action": "merge" if changed else "unchanged", "changed": changed, "diff": diff_text})
 
-    # Recompute lock file based on merged_files (if no conflicts)
     if not conflicts:
         new_lock = compute_lock_doc(app_name, draft_sha, {k: v for k, v in merged_files.items() if k != LOCK_FILE})
         lock_text = json.dumps(new_lock, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
         merged_files[LOCK_FILE] = lock_text
-        cur_lock = lock_path.read_text(encoding="utf-8") if lock_path.exists() else ""
-        if cur_lock != lock_text:
+        cur_lock = existing_fingerprints.get(LOCK_FILE)
+        cur_lock_text = lock_path.read_text(encoding="utf-8") if cur_lock is not None else ""
+        if cur_lock_text != lock_text:
             diffs.append({
                 "path": LOCK_FILE,
                 "action": "merge" if lock_path.exists() else "create",
                 "changed": True,
                 "diff": "".join(
                     difflib.unified_diff(
-                        cur_lock.splitlines(keepends=True),
+                        cur_lock_text.splitlines(keepends=True),
                         lock_text.splitlines(keepends=True),
                         fromfile=f"a/{LOCK_FILE}",
                         tofile=f"b/{LOCK_FILE}",
@@ -790,26 +965,72 @@ def build_merge_plan(draft_path: Path, target_dir: Path, app_name_override: str 
     }
 
 
-def load_ledger(ledger_path: Path) -> dict[str, Any]:
-    if not ledger_path.exists():
-        return {"schema": EXEC_GATE_SCHEMA, "confirmations": {}, "revoked_principals": [], "audit": []}
-    if ledger_path.is_symlink():
-        raise ValueError("ledger symlink rejected")
-    doc = json.loads(ledger_path.read_text(encoding="utf-8"))
-    if not isinstance(doc, dict) or doc.get("schema") != EXEC_GATE_SCHEMA:
-        raise ValueError("corrupted exec-gate ledger")
-    return doc
+def validate_ledger_path(raw_ledger: str) -> tuple[Path | None, str]:
+    if has_path_hazard(raw_ledger):
+        return None, "LEDGER_PATH_HAZARD"
+    lp = Path(raw_ledger)
+    if has_symlink_ancestor(lp):
+        return None, "LEDGER_SYMLINK_REJECTED"
+    lock_p = Path(f"{lp}.lock")
+    if has_symlink_ancestor(lock_p):
+        return None, "LEDGER_SYMLINK_REJECTED"
+    return lp, ""
 
 
-def save_ledger(ledger_path: Path, doc: dict[str, Any]) -> None:
-    write_atomic_text(ledger_path, json.dumps(doc, indent=2, sort_keys=True, ensure_ascii=False) + "\n", mode=0o600)
+@contextmanager
+def locked_ledger(ledger_path: Path) -> Iterator[dict[str, Any]]:
+    ledger_path.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = Path(f"{ledger_path}.lock")
+    fd = os.open(str(lock_path), os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        os.fchmod(fd, 0o600)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        if has_symlink_ancestor(ledger_path):
+            raise ValueError("LEDGER_SYMLINK_REJECTED")
+        if ledger_path.exists():
+            raw, rerr = read_utf8_safe(ledger_path)
+            if raw is None:
+                raise ValueError("LEDGER_CORRUPTED")
+            try:
+                doc = json.loads(raw)
+            except Exception as exc:
+                raise ValueError("LEDGER_CORRUPTED") from exc
+            if (
+                not isinstance(doc, dict)
+                or doc.get("schema") != EXEC_GATE_SCHEMA
+                or not isinstance(doc.get("confirmations"), dict)
+                or not isinstance(doc.get("revoked_principals"), list)
+                or not isinstance(doc.get("audit"), list)
+            ):
+                raise ValueError("LEDGER_CORRUPTED")
+            if not isinstance(doc.get("audit_seq"), int):
+                doc["audit_seq"] = len(doc["audit"])
+        else:
+            doc = {
+                "schema": EXEC_GATE_SCHEMA,
+                "audit_seq": 0,
+                "confirmations": {},
+                "revoked_principals": [],
+                "audit": [],
+            }
+        yield doc
+        write_atomic_text(
+            ledger_path,
+            json.dumps(doc, indent=2, sort_keys=True, ensure_ascii=False) + "\n",
+            mode=0o600,
+        )
+    finally:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
 
 
 def append_gate_audit(ledger: dict[str, Any], caller: str, action: str, mode: str, status: str) -> None:
     safe_caller = caller if PRINCIPAL_RE.match(caller) else "invalid_caller"
-    seq = len(ledger["audit"]) + 1
+    ledger["audit_seq"] = int(ledger.get("audit_seq", 0)) + 1
     ledger["audit"].append({
-        "seq": seq,
+        "seq": ledger["audit_seq"],
         "caller": safe_caller,
         "action": action,
         "mode": mode,
@@ -817,6 +1038,21 @@ def append_gate_audit(ledger: dict[str, Any], caller: str, action: str, mode: st
     })
     if len(ledger["audit"]) > 512:
         ledger["audit"] = ledger["audit"][-512:]
+
+
+def confirm_material_digest(
+    mode: str, caller: str, target: str, plan_digest: str, scopes: list[str], nonce: str
+) -> str:
+    return sha256_text(
+        canonical_json({
+            "mode": mode,
+            "caller": caller,
+            "target": target,
+            "plan_digest": plan_digest,
+            "scopes": scopes,
+            "nonce": nonce,
+        })
+    )
 
 
 def cmd_issue_confirm(args: argparse.Namespace) -> dict[str, Any]:
@@ -828,47 +1064,49 @@ def cmd_issue_confirm(args: argparse.Namespace) -> dict[str, Any]:
         return {"ok": False, "status": "invalid_input", "error_code": "INVALID_PLAN_DIGEST"}
     if has_path_hazard(args.target):
         return {"ok": False, "status": "invalid_path", "error_code": "PATH_HAZARD"}
+    lp, lerr = validate_ledger_path(args.ledger)
+    if lp is None:
+        return {"ok": False, "status": "rejected", "error_code": lerr}
 
-    target_norm = str(Path(args.target).resolve()) if args.mode in ("scaffold", "merge") else args.target.strip()
+    if args.mode in ("scaffold", "merge"):
+        if has_symlink_ancestor(Path(args.target)):
+            return {"ok": False, "status": "rejected", "error_code": "SYMLINK_REJECTED"}
+        target_norm = str(Path(args.target).resolve())
+    else:
+        target_norm = args.target.strip()
+
     scopes = sorted({s.strip() for s in (args.scopes or "").split(",") if s.strip()})
-    ledger_path = Path(args.ledger)
-    ledger = load_ledger(ledger_path)
-
-    if args.caller in ledger.get("revoked_principals", []):
-        append_gate_audit(ledger, args.caller, "issue_confirm", args.mode, "revoked")
-        save_ledger(ledger_path, ledger)
-        return {"ok": False, "status": "unauthorized", "error_code": "PRINCIPAL_REVOKED"}
-
-    nonce = secrets.token_hex(16)
-    material = canonical_json({
-        "mode": args.mode,
-        "caller": args.caller,
-        "target": target_norm,
-        "plan_digest": args.plan_digest,
-        "scopes": scopes,
-        "nonce": nonce,
-    })
-    confirm_digest = sha256_text(material)
-    ledger["confirmations"][confirm_digest] = {
-        "mode": args.mode,
-        "caller": args.caller,
-        "target": target_norm,
-        "plan_digest": args.plan_digest,
-        "scopes": scopes,
-        "used": False,
-    }
-    append_gate_audit(ledger, args.caller, "issue_confirm", args.mode, "ok")
-    save_ledger(ledger_path, ledger)
-    return {
-        "ok": True,
-        "schema": EXEC_GATE_SCHEMA,
-        "mode": args.mode,
-        "caller": args.caller,
-        "target": target_norm,
-        "plan_digest": args.plan_digest,
-        "scopes": scopes,
-        "confirm_digest": confirm_digest,
-    }
+    try:
+        with locked_ledger(lp) as ledger:
+            if args.caller in ledger.get("revoked_principals", []):
+                append_gate_audit(ledger, args.caller, "issue_confirm", args.mode, "revoked")
+                return {"ok": False, "status": "unauthorized", "error_code": "PRINCIPAL_REVOKED"}
+            nonce = secrets.token_hex(16)
+            confirm_digest = confirm_material_digest(
+                args.mode, args.caller, target_norm, args.plan_digest, scopes, nonce
+            )
+            ledger["confirmations"][confirm_digest] = {
+                "mode": args.mode,
+                "caller": args.caller,
+                "target": target_norm,
+                "plan_digest": args.plan_digest,
+                "scopes": scopes,
+                "nonce": nonce,
+                "used": False,
+            }
+            append_gate_audit(ledger, args.caller, "issue_confirm", args.mode, "ok")
+            return {
+                "ok": True,
+                "schema": EXEC_GATE_SCHEMA,
+                "mode": args.mode,
+                "caller": args.caller,
+                "target": target_norm,
+                "plan_digest": args.plan_digest,
+                "scopes": scopes,
+                "confirm_digest": confirm_digest,
+            }
+    except ValueError as exc:
+        return {"ok": False, "status": "rejected", "error_code": str(exc)}
 
 
 def consume_confirmation(
@@ -880,48 +1118,139 @@ def consume_confirmation(
     plan_digest: str,
     required_scopes: list[str] | None = None,
 ) -> tuple[bool, str]:
-    if not HEX64_RE.match(confirm_digest):
-        return False, "INVALID_CONFIRM_DIGEST"
-    ledger = load_ledger(ledger_path)
-    if caller in ledger.get("revoked_principals", []):
-        append_gate_audit(ledger, caller, "consume_confirm", mode, "revoked")
-        save_ledger(ledger_path, ledger)
-        return False, "PRINCIPAL_REVOKED"
-    rec = ledger["confirmations"].get(confirm_digest)
-    if not isinstance(rec, dict):
-        append_gate_audit(ledger, caller, "consume_confirm", mode, "confirm_missing")
-        save_ledger(ledger_path, ledger)
-        return False, "CONFIRM_NOT_FOUND"
-    if rec.get("used") is True:
-        append_gate_audit(ledger, caller, "consume_confirm", mode, "confirm_already_used")
-        save_ledger(ledger_path, ledger)
-        return False, "CONFIRM_ALREADY_USED"
-    if rec.get("mode") != mode or rec.get("caller") != caller or rec.get("target") != target:
-        append_gate_audit(ledger, caller, "consume_confirm", mode, "confirm_target_mismatch")
-        save_ledger(ledger_path, ledger)
-        return False, "CONFIRM_TARGET_MISMATCH"
-    if rec.get("plan_digest") != plan_digest:
-        append_gate_audit(ledger, caller, "consume_confirm", mode, "stale_plan_digest")
-        save_ledger(ledger_path, ledger)
-        return False, "STALE_PLAN_DIGEST"
-    if required_scopes:
-        granted = set(rec.get("scopes", []))
-        if not set(required_scopes).issubset(granted):
-            append_gate_audit(ledger, caller, "consume_confirm", mode, "scope_denied")
-            save_ledger(ledger_path, ledger)
-            return False, "SCOPE_DENIED"
-    rec["used"] = True
-    append_gate_audit(ledger, caller, "consume_confirm", mode, "ok")
-    save_ledger(ledger_path, ledger)
-    return True, ""
+    try:
+        with locked_ledger(ledger_path) as ledger:
+            if caller in ledger.get("revoked_principals", []):
+                append_gate_audit(ledger, caller, "consume_confirm", mode, "revoked")
+                return False, "PRINCIPAL_REVOKED"
+            if not HEX64_RE.match(confirm_digest):
+                append_gate_audit(ledger, caller, "consume_confirm", mode, "invalid_confirm_digest")
+                return False, "INVALID_CONFIRM_DIGEST"
+            rec = ledger["confirmations"].get(confirm_digest)
+            if not isinstance(rec, dict):
+                append_gate_audit(ledger, caller, "consume_confirm", mode, "confirm_missing")
+                return False, "CONFIRM_NOT_FOUND"
+            nonce = rec.get("nonce")
+            rec_scopes = rec.get("scopes")
+            if (
+                not isinstance(nonce, str)
+                or not isinstance(rec_scopes, list)
+                or confirm_material_digest(
+                    str(rec.get("mode", "")),
+                    str(rec.get("caller", "")),
+                    str(rec.get("target", "")),
+                    str(rec.get("plan_digest", "")),
+                    rec_scopes,
+                    nonce,
+                )
+                != confirm_digest
+            ):
+                append_gate_audit(ledger, caller, "consume_confirm", mode, "confirm_tampered")
+                return False, "CONFIRM_TAMPERED"
+            if rec.get("used") is True:
+                append_gate_audit(ledger, caller, "consume_confirm", mode, "confirm_already_used")
+                return False, "CONFIRM_ALREADY_USED"
+            if rec.get("mode") != mode or rec.get("caller") != caller or rec.get("target") != target:
+                append_gate_audit(ledger, caller, "consume_confirm", mode, "confirm_target_mismatch")
+                return False, "CONFIRM_TARGET_MISMATCH"
+            if rec.get("plan_digest") != plan_digest:
+                append_gate_audit(ledger, caller, "consume_confirm", mode, "stale_plan_digest")
+                return False, "STALE_PLAN_DIGEST"
+            if required_scopes:
+                granted = set(rec_scopes)
+                if not set(required_scopes).issubset(granted):
+                    append_gate_audit(ledger, caller, "consume_confirm", mode, "scope_denied")
+                    return False, "SCOPE_DENIED"
+            rec["used"] = True
+            append_gate_audit(ledger, caller, "consume_confirm", mode, "ok")
+            return True, ""
+    except ValueError as exc:
+        return False, str(exc)
+
+
+def execute_rollback_internal(target_dir: Path, backup_dir: Path, manifest: dict[str, Any]) -> tuple[list[str], list[str], str]:
+    restored: list[str] = []
+    removed: list[str] = []
+    backed_up = manifest.get("backed_up")
+    created = manifest.get("created")
+    if not isinstance(backed_up, list) or not isinstance(created, list):
+        return [], [], "BACKUP_MANIFEST_CORRUPT"
+
+    # Pre-verify ALL entries before mutating disk
+    verified_backups: list[tuple[str, Path, bytes]] = []
+    for entry in backed_up:
+        if not isinstance(entry, dict) or not isinstance(entry.get("path"), str) or not isinstance(entry.get("sha256"), str):
+            return [], [], "BACKUP_MANIFEST_CORRUPT"
+        rel = entry["path"]
+        dest = resolve_within_target(target_dir, rel)
+        if dest is None:
+            return [], [], "BACKUP_PATH_HAZARD"
+        bk_file = resolve_within_target(backup_dir / "files", rel)
+        if bk_file is None or not bk_file.is_file() or bk_file.is_symlink():
+            return [], [], "BACKUP_FILE_MISSING"
+        raw_bytes = bk_file.read_bytes()
+        if sha256_bytes(raw_bytes) != entry["sha256"]:
+            return [], [], "BACKUP_HASH_MISMATCH"
+        verified_backups.append((rel, dest, raw_bytes))
+
+    verified_created: list[tuple[str, Path]] = []
+    for rel in created:
+        if not isinstance(rel, str):
+            return [], [], "BACKUP_MANIFEST_CORRUPT"
+        dest = resolve_within_target(target_dir, rel)
+        if dest is None:
+            return [], [], "BACKUP_PATH_HAZARD"
+        verified_created.append((rel, dest))
+
+    # Perform byte-for-byte atomic restore
+    for rel, dest, raw_bytes in verified_backups:
+        write_atomic_bytes(dest, raw_bytes)
+        restored.append(rel)
+
+    for rel, dest in verified_created:
+        if dest.exists() and not dest.is_symlink() and dest.is_file():
+            dest.unlink()
+            removed.append(rel)
+
+    # Clean up empty created subdirectories & scaffold backup metadata if mode == scaffold
+    if manifest.get("mode") == "scaffold":
+        for rel, dest in verified_created:
+            cur = dest.parent
+            base = target_dir.resolve()
+            while cur != base:
+                try:
+                    cur.rmdir()
+                except OSError:
+                    break
+                cur = cur.parent
+        # Remove tx backup directory so target_dir returns cleanly empty for re-scaffold
+        for root, dirs, files in os.walk(backup_dir, topdown=False, followlinks=False):
+            rp = Path(root)
+            for fn in files:
+                (rp / fn).unlink(missing_ok=True)
+            for dn in dirs:
+                try:
+                    (rp / dn).rmdir()
+                except OSError:
+                    pass
+        try:
+            backup_dir.rmdir()
+            (target_dir / BACKUP_ROOT_NAME).rmdir()
+        except OSError:
+            pass
+
+    return restored, removed, ""
 
 
 def cmd_apply(args: argparse.Namespace) -> dict[str, Any]:
     if not PRINCIPAL_RE.match(args.caller):
         return {"ok": False, "status": "unauthorized", "error_code": "INVALID_CALLER"}
+    lp, lerr = validate_ledger_path(args.ledger)
+    if lp is None:
+        return {"ok": False, "status": "rejected", "error_code": lerr, "disk_touched": False}
+
     target_dir = Path(args.target_dir)
     draft_path = Path(args.draft)
-    ledger_path = Path(args.ledger)
 
     if args.mode == "scaffold":
         plan = build_scaffold_plan(draft_path, args.app_name or "", target_dir)
@@ -947,7 +1276,7 @@ def cmd_apply(args: argparse.Namespace) -> dict[str, Any]:
         return {"ok": False, "status": "invalid_input", "error_code": "INVALID_MODE"}
 
     ok_conf, err_code = consume_confirmation(
-        ledger_path,
+        lp,
         args.confirm_digest or "",
         args.mode,
         args.caller,
@@ -957,11 +1286,14 @@ def cmd_apply(args: argparse.Namespace) -> dict[str, Any]:
     if not ok_conf:
         return {"ok": False, "status": "rejected", "error_code": err_code, "disk_touched": False}
 
-    # Atomic backup before modifying any file
     tx_id = f"tx-{secrets.token_hex(8)}"
-    backup_dir = target_dir / BACKUP_ROOT_NAME / tx_id
+    backup_root = target_dir / BACKUP_ROOT_NAME
+    backup_dir = backup_root / tx_id
     target_dir.mkdir(parents=True, exist_ok=True)
+    backup_root.mkdir(parents=True, exist_ok=True)
+    os.chmod(backup_root, 0o700)
     backup_dir.mkdir(parents=True, exist_ok=False)
+    os.chmod(backup_dir, 0o700)
 
     manifest: dict[str, Any] = {
         "schema": MERGE_SCHEMA,
@@ -972,25 +1304,43 @@ def cmd_apply(args: argparse.Namespace) -> dict[str, Any]:
         "backed_up": [],
         "created": [],
     }
-    for rel in sorted(files_to_write.keys()):
+    # Write non-lock files first, LOCK_FILE strictly LAST (P0-6!)
+    ordered_rels = [r for r in sorted(files_to_write.keys()) if r != LOCK_FILE]
+    if LOCK_FILE in files_to_write:
+        ordered_rels.append(LOCK_FILE)
+
+    for rel in ordered_rels:
         dest = target_dir / rel
         if dest.exists():
             raw_bytes = dest.read_bytes()
             bk_file = backup_dir / "files" / rel
             bk_file.parent.mkdir(parents=True, exist_ok=True)
-            bk_file.write_bytes(raw_bytes)
+            os.chmod(bk_file.parent, 0o700)
+            write_atomic_bytes(bk_file, raw_bytes, mode=0o600)
             manifest["backed_up"].append({"path": rel, "sha256": sha256_bytes(raw_bytes)})
         else:
             manifest["created"].append(rel)
     write_atomic_text(backup_dir / "manifest.json", json.dumps(manifest, indent=2, sort_keys=True) + "\n", mode=0o600)
 
-    # Atomic replace each file
     written: list[str] = []
-    for rel in sorted(files_to_write.keys()):
-        if not ensure_no_symlink_ancestors_within(target_dir, Path(rel)):
-            return {"ok": False, "status": "rejected", "error_code": "SYMLINK_REJECTED"}
-        write_atomic_text(target_dir / rel, files_to_write[rel])
-        written.append(rel)
+    try:
+        for rel in ordered_rels:
+            dest = resolve_within_target(target_dir, rel)
+            if dest is None:
+                raise OSError("SYMLINK_REJECTED")
+            write_atomic_text(dest, files_to_write[rel])
+            written.append(rel)
+    except Exception as exc:
+        # Automatic rollback on ANY partial write failure!
+        _rest, _rem, rb_err = execute_rollback_internal(target_dir, backup_dir, manifest)
+        return {
+            "ok": False,
+            "status": "write_failed_rolled_back" if not rb_err else "write_failed",
+            "error_code": "APPLY_WRITE_FAILED",
+            "error": str(exc),
+            "tx_id": tx_id,
+            "rolled_back": rb_err == "",
+        }
 
     return {
         "ok": True,
@@ -1011,44 +1361,65 @@ def cmd_rollback(args: argparse.Namespace) -> dict[str, Any]:
     if not TX_ID_RE.match(args.tx_id or ""):
         return {"ok": False, "status": "invalid_input", "error_code": "INVALID_TX_ID"}
     target_dir = Path(args.target_dir)
-    if has_path_hazard(str(target_dir)) or contains_symlink_in_tree(target_dir):
+    if has_path_hazard(str(target_dir)) or has_symlink_ancestor(target_dir) or contains_symlink_in_tree(target_dir):
         return {"ok": False, "status": "rejected", "error_code": "SYMLINK_OR_PATH_REJECTED"}
+
+    if args.ledger:
+        lp, lerr = validate_ledger_path(args.ledger)
+        if lp is None:
+            return {"ok": False, "status": "rejected", "error_code": lerr}
+        try:
+            with locked_ledger(lp) as ledger:
+                if args.caller in ledger.get("revoked_principals", []):
+                    append_gate_audit(ledger, args.caller, "rollback", "merge", "revoked")
+                    return {"ok": False, "status": "unauthorized", "error_code": "PRINCIPAL_REVOKED"}
+        except ValueError as exc:
+            return {"ok": False, "status": "rejected", "error_code": str(exc)}
 
     backup_dir = target_dir / BACKUP_ROOT_NAME / args.tx_id
     manifest_path = backup_dir / "manifest.json"
-    if not manifest_path.is_file() or manifest_path.is_symlink():
+    if has_symlink_ancestor(manifest_path) or not manifest_path.is_file():
         return {"ok": False, "status": "missing", "error_code": "BACKUP_NOT_FOUND"}
 
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    if manifest.get("tx_id") != args.tx_id or manifest.get("schema") != MERGE_SCHEMA:
+    raw, rerr = read_utf8_safe(manifest_path)
+    if raw is None:
+        return {"ok": False, "status": "rejected", "error_code": "BACKUP_MANIFEST_CORRUPT"}
+    try:
+        manifest = json.loads(raw)
+    except Exception:
         return {"ok": False, "status": "rejected", "error_code": "BACKUP_MANIFEST_CORRUPT"}
 
-    # Verify SHA-256 of EVERY backed-up file before touching target_dir
-    for entry in manifest.get("backed_up", []):
-        rel = entry["path"]
-        if has_path_hazard(rel):
-            return {"ok": False, "status": "rejected", "error_code": "BACKUP_PATH_HAZARD"}
-        bk_file = backup_dir / "files" / rel
-        if not bk_file.is_file() or bk_file.is_symlink():
-            return {"ok": False, "status": "rejected", "error_code": "BACKUP_FILE_MISSING"}
-        if sha256_bytes(bk_file.read_bytes()) != entry["sha256"]:
-            return {"ok": False, "status": "rejected", "error_code": "BACKUP_HASH_MISMATCH"}
+    if (
+        not isinstance(manifest, dict)
+        or manifest.get("tx_id") != args.tx_id
+        or manifest.get("schema") != MERGE_SCHEMA
+    ):
+        return {"ok": False, "status": "rejected", "error_code": "BACKUP_MANIFEST_CORRUPT"}
 
-    restored: list[str] = []
-    removed: list[str] = []
-    for entry in manifest.get("backed_up", []):
-        rel = entry["path"]
-        bk_file = backup_dir / "files" / rel
-        write_atomic_text(target_dir / rel, bk_file.read_text(encoding="utf-8"))
-        restored.append(rel)
+    # P0-1 fix: enforce caller ownership on rollback!
+    if manifest.get("caller") != args.caller:
+        if args.ledger:
+            lp, _ = validate_ledger_path(args.ledger)
+            if lp is not None:
+                try:
+                    with locked_ledger(lp) as ledger:
+                        append_gate_audit(ledger, args.caller, "rollback", "merge", "caller_mismatch")
+                except ValueError:
+                    pass
+        return {"ok": False, "status": "unauthorized", "error_code": "ROLLBACK_CALLER_MISMATCH"}
 
-    for rel in manifest.get("created", []):
-        if has_path_hazard(rel):
-            continue
-        p = target_dir / rel
-        if p.exists() and not p.is_symlink():
-            p.unlink()
-            removed.append(rel)
+    restored, removed, rb_err = execute_rollback_internal(target_dir, backup_dir, manifest)
+    if rb_err:
+        return {"ok": False, "status": "rejected", "error_code": rb_err}
+
+    if args.ledger:
+        lp, _ = validate_ledger_path(args.ledger)
+        if lp is not None:
+            try:
+                with locked_ledger(lp) as ledger:
+                    append_gate_audit(ledger, args.caller, "rollback", "merge", "ok")
+            except ValueError:
+                pass
 
     return {
         "ok": True,
@@ -1062,19 +1433,27 @@ def cmd_rollback(args: argparse.Namespace) -> dict[str, Any]:
 def cmd_exec_gate(args: argparse.Namespace) -> dict[str, Any]:
     if not PRINCIPAL_RE.match(args.caller):
         return {"ok": False, "status": "unauthorized", "error_code": "INVALID_CALLER", "steps_executed": 0}
-    ledger_path = Path(args.ledger)
-    draft_path = Path(args.draft)
+    lp, lerr = validate_ledger_path(args.ledger)
+    if lp is None:
+        return {"ok": False, "status": "rejected", "error_code": lerr, "steps_executed": 0}
 
     if args.revoke_principal:
-        ledger = load_ledger(ledger_path)
-        if args.caller not in ledger["revoked_principals"]:
-            ledger["revoked_principals"].append(args.caller)
-        append_gate_audit(ledger, args.caller, "revoke", "real_exec", "ok")
-        save_ledger(ledger_path, ledger)
-        return {"ok": True, "status": "revoked", "caller": args.caller}
+        try:
+            with locked_ledger(lp) as ledger:
+                if args.caller not in ledger["revoked_principals"]:
+                    ledger["revoked_principals"].append(args.caller)
+                append_gate_audit(ledger, args.caller, "revoke", "real_exec", "ok")
+            return {"ok": True, "status": "revoked", "caller": args.caller}
+        except ValueError as exc:
+            return {"ok": False, "status": "rejected", "error_code": str(exc), "steps_executed": 0}
 
-    # Default OFF gate
+    # Default OFF gate (with audit)
     if not args.enable_real_exec:
+        try:
+            with locked_ledger(lp) as ledger:
+                append_gate_audit(ledger, args.caller, "exec_gate", "real_exec", "real_exec_disabled")
+        except ValueError:
+            pass
         return {
             "ok": False,
             "status": "blocked",
@@ -1083,8 +1462,13 @@ def cmd_exec_gate(args: argparse.Namespace) -> dict[str, Any]:
             "steps_executed": 0,
         }
 
-    # Imported drafts MUST NEVER auto-execute or inherit creator authority
+    # Imported drafts MUST NEVER auto-execute
     if args.origin == "imported" and args.auto_exec:
+        try:
+            with locked_ledger(lp) as ledger:
+                append_gate_audit(ledger, args.caller, "exec_gate", "real_exec", "imported_draft_no_auto_exec")
+        except ValueError:
+            pass
         return {
             "ok": False,
             "status": "blocked",
@@ -1092,23 +1476,35 @@ def cmd_exec_gate(args: argparse.Namespace) -> dict[str, Any]:
             "steps_executed": 0,
         }
 
-    if draft_path.is_symlink() or not draft_path.is_file():
-        return {"ok": False, "status": "missing", "error_code": "DRAFT_MISSING", "steps_executed": 0}
-    raw = draft_path.read_text(encoding="utf-8")
+    if has_path_hazard(args.draft):
+        return {"ok": False, "status": "invalid_path", "error_code": "PATH_HAZARD", "steps_executed": 0}
+    draft_path = Path(args.draft)
+    if has_symlink_ancestor(draft_path) or not draft_path.is_file():
+        return {"ok": False, "status": "rejected", "error_code": "DRAFT_MISSING_OR_SYMLINK", "steps_executed": 0}
+
+    raw, rerr = read_utf8_safe(draft_path)
+    if raw is None:
+        return {"ok": False, "status": "rejected", "error_code": rerr, "steps_executed": 0}
     doc, err_code, err_msg = validate_draft(raw)
     if doc is None:
         return {"ok": False, "status": "rejected", "error_code": err_code, "error": err_msg, "steps_executed": 0}
 
+    ordered_nodes = compute_topo_order(doc["flow"]["nodes"], doc["flow"]["edges"])
+    if ordered_nodes is None:
+        return {"ok": False, "status": "rejected", "error_code": "FLOW_CYCLE_DETECTED", "steps_executed": 0}
+
     required_scopes = collect_permissions(doc)
-    plan_digest = sha256_text(canonical_json({
-        "mode": "real_exec",
-        "draft_sha256": sha256_text(raw),
-        "origin": args.origin,
-        "required_scopes": required_scopes,
-    }))
+    plan_digest = sha256_text(
+        canonical_json({
+            "mode": "real_exec",
+            "draft_sha256": sha256_text(raw),
+            "origin": args.origin,
+            "required_scopes": required_scopes,
+        })
+    )
 
     ok_conf, conf_err = consume_confirmation(
-        ledger_path,
+        lp,
         args.confirm_digest or "",
         "real_exec",
         args.caller,
@@ -1125,14 +1521,16 @@ def cmd_exec_gate(args: argparse.Namespace) -> dict[str, Any]:
             "steps_executed": 0,
         }
 
-    # Execute ordered steps with per-step cancel/revoke guard
+    # Execute in strict topological DAG order with per-step cancel & live revocation checks!
     executed: list[dict[str, Any]] = []
     cancel_at = args.cancel_at_step
-    for idx, nd in enumerate(doc["flow"]["nodes"], start=1):
-        if cancel_at is not None and idx == cancel_at:
-            ledger = load_ledger(ledger_path)
-            append_gate_audit(ledger, args.caller, "exec_step", "real_exec", "cancelled")
-            save_ledger(ledger_path, ledger)
+    for idx, nd in enumerate(ordered_nodes, start=1):
+        if cancel_at is not None and idx >= max(1, cancel_at):
+            try:
+                with locked_ledger(lp) as ledger:
+                    append_gate_audit(ledger, args.caller, "exec_step", "real_exec", "cancelled")
+            except ValueError:
+                pass
             return {
                 "ok": False,
                 "status": "cancelled",
@@ -1141,6 +1539,22 @@ def cmd_exec_gate(args: argparse.Namespace) -> dict[str, Any]:
                 "steps_executed": len(executed),
                 "trace": executed,
             }
+        # Live per-step revocation re-check against locked ledger
+        try:
+            with locked_ledger(lp) as ledger:
+                if args.caller in ledger.get("revoked_principals", []):
+                    append_gate_audit(ledger, args.caller, "exec_step", "real_exec", "revoked_mid_flight")
+                    return {
+                        "ok": False,
+                        "status": "revoked",
+                        "error_code": "PRINCIPAL_REVOKED",
+                        "stopped_before_step": idx,
+                        "steps_executed": len(executed),
+                        "trace": executed,
+                    }
+        except ValueError as exc:
+            return {"ok": False, "status": "rejected", "error_code": str(exc), "steps_executed": len(executed)}
+
         executed.append({
             "step": idx,
             "node_id": nd["node_id"],
@@ -1148,6 +1562,12 @@ def cmd_exec_gate(args: argparse.Namespace) -> dict[str, Any]:
             "operation": nd["operation"],
             "status": "authorized_executed",
         })
+
+    try:
+        with locked_ledger(lp) as ledger:
+            append_gate_audit(ledger, args.caller, "exec_gate", "real_exec", "completed")
+    except ValueError:
+        pass
 
     return {
         "ok": True,
@@ -1196,6 +1616,7 @@ def main() -> int:
     p_rb.add_argument("--caller", required=True)
     p_rb.add_argument("--target-dir", required=True)
     p_rb.add_argument("--tx-id", required=True)
+    p_rb.add_argument("--ledger", default="")
 
     p_eg = sub.add_parser("exec-gate")
     p_eg.add_argument("--ledger", required=True)

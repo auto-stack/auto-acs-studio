@@ -1143,6 +1143,24 @@ pub type ProjectMergePreviewResult = {
     diff_summary: str
 }
 
+fn impl_has_ordered_managed_block(raw str, block_id str) bool {
+    let start_m str = "// @acs-managed:start:" + block_id
+    let end_m str = "// @acs-managed:end:" + block_id
+    let sp = raw.split(start_m)
+    if sp.len() != 2 {
+        return false
+    }
+    let ep_before = ("" + sp[0]).split(end_m)
+    if ep_before.len() != 1 {
+        return false
+    }
+    let ep_after = ("" + sp[1]).split(end_m)
+    if ep_after.len() != 2 {
+        return false
+    }
+    return true
+}
+
 fn impl_preview_project_merge(target_dir str) ProjectMergePreviewResult {
     if target_dir == "" || impl_has_traversal(target_dir) {
         return ProjectMergePreviewResult {
@@ -1157,6 +1175,9 @@ fn impl_preview_project_merge(target_dir str) ProjectMergePreviewResult {
         }
     }
     let pac_path str = target_dir + "/pac.at"
+    let api_path str = target_dir + "/src/back/api.at"
+    let store_path str = target_dir + "/src/front/store.at"
+    let app_path str = target_dir + "/src/front/app.at"
     let lock_path str = target_dir + "/.acs-studio-lock.json"
     if !File.exists(pac_path) {
         return ProjectMergePreviewResult {
@@ -1170,37 +1191,97 @@ fn impl_preview_project_merge(target_dir str) ProjectMergePreviewResult {
             diff_summary: ""
         }
     }
-    var pac_raw str = ""
-    var ok_read bool = true
-    try {
-        pac_raw = File.read_text(pac_path)
-    } catch {
-        ok_read = false
-    }
-    if !ok_read {
-        return ProjectMergePreviewResult {
-            ok: false,
-            status: "io_error",
-            error_code: "PROJ_READ_FAILED",
-            error_message: "Failed to read target pac.at.",
-            has_lock: false,
-            has_managed_markers: false,
-            conflict_count: 0,
-            diff_summary: ""
-        }
-    }
     let has_lock bool = File.exists(lock_path)
-    let has_markers bool = pac_raw.contains("// @acs-managed:start:pac-metadata") && pac_raw.contains("// @acs-managed:end:pac-metadata")
-    if !has_lock || !has_markers {
+    if !has_lock {
         return ProjectMergePreviewResult {
             ok: true,
             status: "conflict",
             error_code: "MERGE_CONFLICT_PROTECTED",
-            error_message: "Target project missing .acs-studio-lock.json or @acs-managed markers; destructive overwrite blocked.",
-            has_lock: has_lock,
-            has_managed_markers: has_markers,
+            error_message: "Target project missing .acs-studio-lock.json; destructive overwrite blocked.",
+            has_lock: false,
+            has_managed_markers: false,
             conflict_count: 1,
-            diff_summary: "CONFLICT:pac.at(unmanaged_or_unlocked)"
+            diff_summary: "CONFLICT:missing_lock_file"
+        }
+    }
+    var lock_raw str = ""
+    var lock_ok bool = true
+    try {
+        lock_raw = File.read_text(lock_path)
+    } catch {
+        lock_ok = false
+    }
+    if !lock_ok || lock_raw.trim() == "" || json.type_of(lock_raw) != "object" {
+        return ProjectMergePreviewResult {
+            ok: true,
+            status: "conflict",
+            error_code: "MERGE_CONFLICT_PROTECTED",
+            error_message: "Target .acs-studio-lock.json is empty or malformed.",
+            has_lock: true,
+            has_managed_markers: false,
+            conflict_count: 1,
+            diff_summary: "CONFLICT:lock_corrupted"
+        }
+    }
+    let lk_schema str = impl_unquote(json.get(lock_raw, "schema"))
+    let lk_blocks str = json.get(lock_raw, "managed_blocks")
+    if lk_schema != "acs.studio.codegen/1" || json.type_of(lk_blocks) != "object" {
+        return ProjectMergePreviewResult {
+            ok: true,
+            status: "conflict",
+            error_code: "MERGE_CONFLICT_PROTECTED",
+            error_message: "Target .acs-studio-lock.json schema or managed_blocks invalid.",
+            has_lock: true,
+            has_managed_markers: false,
+            conflict_count: 1,
+            diff_summary: "CONFLICT:lock_schema_invalid"
+        }
+    }
+
+    var conflicts int = 0
+    var conflict_names str = ""
+    // Check all 4 managed files and their ordered markers + lock entries
+    var pac_raw str = ""
+    try { pac_raw = File.read_text(pac_path) } catch { pac_raw = "" }
+    if !impl_has_ordered_managed_block(pac_raw, "pac-metadata") || json.type_of(json.get(lk_blocks, "pac.at")) != "object" {
+        conflicts = conflicts + 1
+        conflict_names = conflict_names + "pac.at,"
+    }
+    if File.exists(api_path) {
+        var api_raw str = ""
+        try { api_raw = File.read_text(api_path) } catch { api_raw = "" }
+        if !impl_has_ordered_managed_block(api_raw, "acs-bindings") || json.type_of(json.get(lk_blocks, "src/back/api.at")) != "object" {
+            conflicts = conflicts + 1
+            conflict_names = conflict_names + "src/back/api.at,"
+        }
+    }
+    if File.exists(store_path) {
+        var store_raw str = ""
+        try { store_raw = File.read_text(store_path) } catch { store_raw = "" }
+        if !impl_has_ordered_managed_block(store_raw, "acs-store-state") || json.type_of(json.get(lk_blocks, "src/front/store.at")) != "object" {
+            conflicts = conflicts + 1
+            conflict_names = conflict_names + "src/front/store.at,"
+        }
+    }
+    if File.exists(app_path) {
+        var app_raw str = ""
+        try { app_raw = File.read_text(app_path) } catch { app_raw = "" }
+        if !impl_has_ordered_managed_block(app_raw, "acs-app-summary") || json.type_of(json.get(lk_blocks, "src/front/app.at")) != "object" {
+            conflicts = conflicts + 1
+            conflict_names = conflict_names + "src/front/app.at,"
+        }
+    }
+
+    if conflicts > 0 {
+        return ProjectMergePreviewResult {
+            ok: true,
+            status: "conflict",
+            error_code: "MERGE_CONFLICT_PROTECTED",
+            error_message: "Managed markers or lock entries invalid/missing; destructive overwrite blocked.",
+            has_lock: true,
+            has_managed_markers: false,
+            conflict_count: conflicts,
+            diff_summary: "CONFLICT:" + conflict_names
         }
     }
     return ProjectMergePreviewResult {

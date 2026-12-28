@@ -1656,6 +1656,9 @@ store StudioStore {
                             .flow_runnable = false
                         }
                         .draft_dirty = true
+                        .proj_preview_status = "stale"
+                        .proj_exec_gate_enabled = false
+                        .proj_confirm_token = ""
                     }
                 }
             }
@@ -1692,6 +1695,9 @@ store StudioStore {
                     .flow_runnable = false
                 }
                 .draft_dirty = true
+                .proj_preview_status = "stale"
+                .proj_exec_gate_enabled = false
+                .proj_confirm_token = ""
             }
         }
 
@@ -2131,6 +2137,12 @@ store StudioStore {
                         .draft_repair_needed = need_repair
                         .flow_runnable = (!need_repair) && (tmp_nodes.len() > 0)
                         .draft_status = if need_repair { "imported_needs_repair" } else { "imported" }
+                        // ACS-19: Imported drafts NEVER inherit authority or auto-enable exec gate!
+                        .proj_origin = "imported"
+                        .proj_exec_gate_enabled = false
+                        .proj_confirm_token = ""
+                        .proj_preview_status = "idle"
+                        .proj_diff_summary = ""
                         }
                     }
                 }
@@ -2198,6 +2210,8 @@ store StudioStore {
             .proj_last_error = ""
             .proj_diff_summary = ""
             .proj_conflict_count = 0
+            .proj_exec_gate_enabled = false
+            .proj_confirm_token = ""
             if !is_valid_proj_app_name(app_name) {
                 .proj_preview_status = "rejected"
                 .proj_preview_files = ""
@@ -2217,36 +2231,50 @@ store StudioStore {
         .ProjPreviewMerge(target_dir) -> {
             .proj_mode = "merge"
             .proj_last_error = ""
-            let mres = acs_preview_project_merge(target_dir).wait
-            if !mres.ok {
-                .proj_preview_status = mres.status
-                .proj_conflict_count = mres.conflict_count
+            .proj_exec_gate_enabled = false
+            .proj_confirm_token = ""
+            if .draft_repair_needed || .flow_error_code != "" {
+                .proj_preview_status = "rejected"
+                .proj_conflict_count = 0
                 .proj_diff_summary = ""
-                .proj_last_error = mres.error_code
+                .proj_last_error = "DRAFT_NOT_GENERATABLE"
             } else {
-                .proj_preview_status = mres.status
-                .proj_conflict_count = mres.conflict_count
-                .proj_diff_summary = mres.diff_summary
-                .proj_last_error = mres.error_code
+                let mres = acs_preview_project_merge(target_dir).wait
+                if !mres.ok {
+                    .proj_preview_status = mres.status
+                    .proj_conflict_count = mres.conflict_count
+                    .proj_diff_summary = ""
+                    .proj_last_error = mres.error_code
+                } else {
+                    .proj_preview_status = mres.status
+                    .proj_conflict_count = mres.conflict_count
+                    .proj_diff_summary = mres.diff_summary
+                    .proj_last_error = mres.error_code
+                }
             }
         }
 
         .ProjSetExecGate(spec) -> {
-            // "enable|local|token" or "disable"
+            // Strictly "enable|local|token" or "disable"/"false"
             if spec == "disable" || spec == "false" {
                 .proj_exec_gate_enabled = false
                 .proj_confirm_token = ""
                 .proj_last_error = ""
             } else {
                 let parts = spec.split("|")
-                let origin str = if parts.len() >= 2 { "" + parts[1] } else { "local" }
+                let cmd str = if parts.len() >= 1 { "" + parts[0] } else { "" }
+                let req_origin str = if parts.len() >= 2 { "" + parts[1] } else { "" }
                 let tok str = if parts.len() >= 3 { "" + parts[2] } else { "" }
-                .proj_origin = origin
-                if origin == "imported" {
+                if cmd != "enable" {
+                    .proj_exec_gate_enabled = false
+                    .proj_confirm_token = ""
+                    .proj_last_error = "INVALID_GATE_ACTION"
+                } else if .proj_origin == "imported" || .draft_status == "imported" || .draft_status == "imported_needs_repair" || req_origin == "imported" {
+                    .proj_origin = "imported"
                     .proj_exec_gate_enabled = false
                     .proj_confirm_token = ""
                     .proj_last_error = "IMPORTED_DRAFT_NO_AUTO_EXEC"
-                } else if tok == "" {
+                } else if req_origin != "local" || tok == "" {
                     .proj_exec_gate_enabled = false
                     .proj_confirm_token = ""
                     .proj_last_error = "CONFIRM_TOKEN_REQUIRED"
@@ -2259,10 +2287,14 @@ store StudioStore {
         }
 
         .ProjRequestApply(confirm_tok) -> {
-            if !.proj_exec_gate_enabled {
-                .proj_last_error = "REAL_EXEC_DISABLED"
-            } else if .proj_origin == "imported" {
+            if .proj_origin == "imported" || .draft_status == "imported" || .draft_status == "imported_needs_repair" {
+                .proj_exec_gate_enabled = false
+                .proj_confirm_token = ""
                 .proj_last_error = "IMPORTED_DRAFT_NO_AUTO_EXEC"
+            } else if !.proj_exec_gate_enabled {
+                .proj_last_error = "REAL_EXEC_DISABLED"
+            } else if .draft_repair_needed || .flow_error_code != "" {
+                .proj_last_error = "DRAFT_NOT_GENERATABLE"
             } else if .proj_conflict_count > 0 {
                 .proj_last_error = "MERGE_CONFLICT_PROTECTED"
             } else if confirm_tok == "" || confirm_tok != .proj_confirm_token {

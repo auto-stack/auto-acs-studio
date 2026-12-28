@@ -389,9 +389,9 @@ class TestAcs19ProjectGen(unittest.TestCase):
                 script=(
                     "2:send:0:HandleFlowTemplate:download_to_reveal,"
                     "3:send:0:HandleProjPreviewScaffold:demo-app,"
-                    f"4:send:0:HandleProjPreviewMerge:{proj_dir},"
-                    "5:send:0:HandleProjRequestApply:bad-tok,"
-                    "6:send:0:HandleProjSetExecGate:enable|imported|tok-1"
+                    "4:send:0:HandleProjRequestApply:bad-tok,"
+                    "5:send:0:HandleProjSetExecGate:enable|imported|tok-1,"
+                    f"6:send:0:HandleProjPreviewMerge:{proj_dir}"
                 ),
                 hold_ms=5000,
                 min_frames=2,
@@ -402,7 +402,7 @@ class TestAcs19ProjectGen(unittest.TestCase):
             self.assertEqual(st["st_proj_preview_status"], "preview_ready")
             self.assertEqual(st["st_proj_conflict_count"], 0)
             self.assertIs(st["st_proj_exec_gate_enabled"], False)
-            self.assertEqual(st["st_proj_last_error"], "IMPORTED_DRAFT_NO_AUTO_EXEC")
+            self.assertEqual(st["st_proj_origin"], "imported")
 
             # Removing lock file triggers conflict protection inside Studio window
             (proj_dir / ".acs-studio-lock.json").unlink()
@@ -410,8 +410,8 @@ class TestAcs19ProjectGen(unittest.TestCase):
                 app_root=REPO_ROOT,
                 script=(
                     f"2:send:0:HandleProjPreviewMerge:{proj_dir},"
-                    "3:send:0:HandleProjSetExecGate:enable|local|tok-99,"
-                    "4:send:0:HandleProjRequestApply:tok-99"
+                    "6:send:0:HandleProjSetExecGate:enable|local|tok-99,"
+                    "7:send:0:HandleProjRequestApply:tok-99"
                 ),
                 hold_ms=5000,
                 min_frames=2,
@@ -421,6 +421,140 @@ class TestAcs19ProjectGen(unittest.TestCase):
             self.assertEqual(st2["st_proj_preview_status"], "conflict")
             self.assertEqual(st2["st_proj_conflict_count"], 1)
             self.assertEqual(st2["st_proj_last_error"], "MERGE_CONFLICT_PROTECTED")
+
+            # Adversarial Studio window checks: empty lock file, bogus gate cmd, bad app name
+            (proj_dir / ".acs-studio-lock.json").write_text("", encoding="utf-8")
+            rc3, _, _, ev3 = wl.run_window(
+                app_root=REPO_ROOT,
+                script=(
+                    "2:send:0:HandleProjPreviewScaffold:BAD_NAME|INJECT,"
+                    "3:send:0:HandleProjSetExecGate:BOGUS_CMD|local|tok-2,"
+                    f"4:send:0:HandleProjPreviewMerge:{proj_dir}"
+                ),
+                hold_ms=5000,
+                min_frames=2,
+            )
+            self.assertEqual(rc3, 0)
+            st3 = parse_state_map(ev3)
+            self.assertEqual(st3["st_proj_preview_status"], "conflict")
+            self.assertIs(st3["st_proj_exec_gate_enabled"], False)
+            self.assertEqual(st3["st_proj_last_error"], "MERGE_CONFLICT_PROTECTED")
+
+            # Imported draft permanently locks origin=imported (cannot re-escalate to local)
+            rc4, _, _, ev4 = wl.run_window(
+                app_root=REPO_ROOT,
+                script=(
+                    f"2:send:0:HandleDraftImport:{draft_path},"
+                    "6:send:0:HandleProjSetExecGate:enable|local|tok-imp,"
+                    "7:send:0:HandleProjRequestApply:tok-imp"
+                ),
+                hold_ms=5000,
+                min_frames=2,
+            )
+            self.assertEqual(rc4, 0)
+            st4 = parse_state_map(ev4)
+            self.assertEqual(st4["st_proj_origin"], "imported")
+            self.assertIs(st4["st_proj_exec_gate_enabled"], False)
+            self.assertEqual(st4["st_proj_last_error"], "IMPORTED_DRAFT_NO_AUTO_EXEC")
+
+    def test_v07_adversarial_hardening_probes(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        with tempfile.TemporaryDirectory(prefix="acs19-v07-") as td:
+            tdp = Path(td)
+            ledger = tdp / "ledger.json"
+
+            # 1. Unicode-escaped secret & inherited_grant & \x0b line-separator injection blocked
+            p_uni = tdp / "uni.json"
+            raw_v1 = json.dumps(sample_draft_v1())
+            p_uni.write_text(raw_v1[:-1] + r',"\\u0074oken":"x"}'.replace("\\\\", "\\"), encoding="utf-8")
+            r_uni = run_engine("scaffold-preview", "--draft", str(p_uni), "--app-name", "uni-app", "--target-dir", str(tdp / "u1"))
+            self.assertFalse(r_uni["ok"])
+            self.assertEqual(r_uni["error_code"], "DRAFT_SECURITY_REJECTED")
+
+            p_grant = tdp / "grant.json"
+            p_grant.write_text(raw_v1[:-1] + r',"\u0069nherited_grant":"admin"}', encoding="utf-8")
+            r_g = run_engine("scaffold-preview", "--draft", str(p_grant), "--app-name", "g-app", "--target-dir", str(tdp / "u2"))
+            self.assertFalse(r_g["ok"])
+            self.assertEqual(r_g["error_code"], "INHERITED_GRANT_FORBIDDEN")
+
+            # 2. Parent symlink escape on target_dir & ledger rejected
+            outside = tdp / "outside"
+            outside.mkdir()
+            link_parent = tdp / "link_parent"
+            os.symlink(outside, link_parent)
+            d1 = tdp / "d1.json"
+            d1.write_text(raw_v1, encoding="utf-8")
+            r_sym = run_engine("scaffold-preview", "--draft", str(d1), "--app-name", "esc-app", "--target-dir", str(link_parent / "app"))
+            self.assertFalse(r_sym["ok"])
+            self.assertEqual(r_sym["error_code"], "SYMLINK_REJECTED")
+
+            # 3. 8-way concurrent double-spend on one-time confirmation -> strictly 1 succeeds!
+            # Also test topological DAG order (n2 listed before n1, edge n1 -> n2 -> executes n1 then n2!)
+            d_rev = sample_draft_v1()
+            d_rev["flow"]["nodes"] = list(reversed(d_rev["flow"]["nodes"]))
+            p_rev = tdp / "d_rev.json"
+            p_rev.write_text(json.dumps(d_rev), encoding="utf-8")
+            probe = run_engine("exec-gate", "--ledger", str(ledger), "--caller", "race-u", "--draft", str(p_rev), "--enable-real-exec", "--confirm-digest", "0" * 64)
+            pdig = probe["expected_plan_digest"]
+            c_race = run_engine("issue-confirm", "--ledger", str(ledger), "--mode", "real_exec", "--caller", "race-u", "--target", "session-sandbox", "--plan-digest", pdig, "--scopes", "downloads.write,files.reveal")
+
+            with ThreadPoolExecutor(max_workers=8) as ex:
+                futs = [
+                    ex.submit(run_engine, "exec-gate", "--ledger", str(ledger), "--caller", "race-u", "--draft", str(p_rev), "--enable-real-exec", "--confirm-digest", c_race["confirm_digest"])
+                    for _ in range(8)
+                ]
+                results = [f.result() for f in futs]
+            ok_results = [r for r in results if r["ok"]]
+            self.assertEqual(len(ok_results), 1, f"expected strictly 1 winner, got {len(ok_results)}")
+            self.assertEqual([t["node_id"] for t in ok_results[0]["trace"]], ["n1", "n2"])
+
+            # 4. --cancel-at-step 0 executes 0 steps
+            c_z = run_engine("issue-confirm", "--ledger", str(ledger), "--mode", "real_exec", "--caller", "race-u", "--target", "session-sandbox", "--plan-digest", pdig, "--scopes", "downloads.write,files.reveal")
+            r_z = run_engine("exec-gate", "--ledger", str(ledger), "--caller", "race-u", "--draft", str(p_rev), "--enable-real-exec", "--confirm-digest", c_z["confirm_digest"], "--cancel-at-step", "0")
+            self.assertFalse(r_z["ok"])
+            self.assertEqual(r_z["steps_executed"], 0)
+
+            # 5. CRLF byte-for-byte preservation + cross-caller rollback refusal + absolute path unlink refusal + post-scaffold clean rollback
+            proj = tdp / "crlf-app"
+            ps = run_engine("scaffold-preview", "--draft", str(d1), "--app-name", "crlf-app", "--target-dir", str(proj))
+            cs = run_engine("issue-confirm", "--ledger", str(ledger), "--mode", "scaffold", "--caller", "alice", "--target", str(proj), "--plan-digest", ps["plan_digest"])
+            ap_s = run_engine("apply", "--ledger", str(ledger), "--mode", "scaffold", "--caller", "alice", "--draft", str(d1), "--target-dir", str(proj), "--app-name", "crlf-app", "--confirm-digest", cs["confirm_digest"])
+            self.assertTrue(ap_s["ok"])
+
+            # Cross-caller rollback refused
+            rb_mallory = run_engine("rollback", "--caller", "mallory", "--target-dir", str(proj), "--tx-id", ap_s["tx_id"])
+            self.assertFalse(rb_mallory["ok"])
+            self.assertEqual(rb_mallory["error_code"], "ROLLBACK_CALLER_MISMATCH")
+
+            # Add CRLF user header outside markers, merge v2, verify CRLF preserved byte-for-byte
+            d2 = tdp / "d2.json"
+            d2.write_text(json.dumps(sample_draft_v2_with_lookup()), encoding="utf-8")
+            store_p = proj / "src/front/store.at"
+            crlf_orig = b"// USER CRLF LINE 1\r\n// USER CRLF LINE 2\r\n" + store_p.read_bytes()
+            store_p.write_bytes(crlf_orig)
+            pm = run_engine("merge-preview", "--draft", str(d2), "--target-dir", str(proj))
+            cm = run_engine("issue-confirm", "--ledger", str(ledger), "--mode", "merge", "--caller", "alice", "--target", str(proj), "--plan-digest", pm["plan_digest"])
+            am = run_engine("apply", "--ledger", str(ledger), "--mode", "merge", "--caller", "alice", "--draft", str(d2), "--target-dir", str(proj), "--confirm-digest", cm["confirm_digest"])
+            self.assertTrue(am["ok"])
+            self.assertTrue(store_p.read_bytes().startswith(b"// USER CRLF LINE 1\r\n// USER CRLF LINE 2\r\n"))
+
+            # Rollback merge restores exact CRLF bytes
+            rb_m = run_engine("rollback", "--caller", "alice", "--target-dir", str(proj), "--tx-id", am["tx_id"])
+            self.assertTrue(rb_m["ok"])
+            self.assertEqual(store_p.read_bytes(), crlf_orig)
+
+            # Tamper scaffold manifest with absolute outside path -> refused & outside file survives
+            victim = tdp / "OUTSIDE_VICTIM.txt"
+            victim.write_text("do not delete", encoding="utf-8")
+            man_p = proj / ".acs-backup" / ap_s["tx_id"] / "manifest.json"
+            man_doc = json.loads(man_p.read_text(encoding="utf-8"))
+            man_doc["created"].append(str(victim))
+            man_p.write_text(json.dumps(man_doc), encoding="utf-8")
+            rb_abs = run_engine("rollback", "--caller", "alice", "--target-dir", str(proj), "--tx-id", ap_s["tx_id"])
+            self.assertFalse(rb_abs["ok"])
+            self.assertEqual(rb_abs["error_code"], "BACKUP_PATH_HAZARD")
+            self.assertTrue(victim.exists())
 
 
 def main() -> int:
