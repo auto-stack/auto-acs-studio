@@ -1,7 +1,7 @@
 ---
 roadmap_id: ACS-19
 plan_id: PLAN-005
-status: in_progress
+status: archived
 feature_name: acs-studio-project-codegen
 author: [antigravity]
 created_at: 2026-12-28
@@ -13,7 +13,7 @@ supersedes_spec_components: []
 new_spec_components: [docs/specs/project-codegen-and-merge.md]
 touched_goals: [ACS-19]
 affects: [scripts/acs_project_gen.py, src/front/flows/project_gen.at, src/back/api.at, src/front/store.at, src/front/app.at, tests/studio_project_gen.py]
-current_step: 0
+current_step: 3
 total_steps: 3
 ---
 
@@ -47,6 +47,6 @@ total_steps: 3
 
 ## 4. 执行步骤
 
-- [ ] T-01 · owner_stage: work · 实现 `scripts/acs_project_gen.py` 与 `docs/specs/project-codegen-and-merge.md`（V-01..V-05）
-- [ ] T-02 · owner_stage: work · 集成 `src/front/flows/project_gen.at`、`src/back/api.at`、`src/front/store.at`、`src/front/app.at`（V-06）
-- [ ] T-03 · owner_stage: work · 编写并跑通 `tests/studio_project_gen.py` 与既有 4 套 Studio 回归，完成独立对抗审查与归档
+- [x] T-01 · owner_stage: work · 实现 `scripts/acs_project_gen.py` 与 `docs/specs/project-codegen-and-merge.md`（V-01..V-05）
+- [x] T-02 · owner_stage: work · 集成 `src/front/flows/project_gen.at`、`src/back/api.at`、`src/front/store.at`、`src/front/app.at`（V-06）
+- [x] T-03 · owner_stage: work · 编写并跑通 `tests/studio_project_gen.py` 与既有 4 套 Studio 回归，完成独立对抗审查与归档（Round-3 `pass`）
