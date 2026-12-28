@@ -1600,6 +1600,9 @@ store StudioStore {
         .FlowLoadTemplate(tpl_id) -> {
             .draft_error = ""
             .draft_repair_needed = false
+            .proj_preview_status = "stale"
+            .proj_exec_gate_enabled = false
+            .proj_confirm_token = ""
             .sim_status = "idle"
             .sim_stopped_reason = ""
             .sim_last_idem_key = ""
@@ -1739,6 +1742,9 @@ store StudioStore {
                     .flow_runnable = false
                 }
                 .draft_dirty = true
+                .proj_preview_status = "stale"
+                .proj_exec_gate_enabled = false
+                .proj_confirm_token = ""
             }
         }
 
@@ -1764,6 +1770,9 @@ store StudioStore {
                 .flow_error_msg = if vp.len() > 2 { "" + vp[2] } else { verr }
                 .flow_runnable = false
             }
+            .proj_preview_status = "stale"
+            .proj_exec_gate_enabled = false
+            .proj_confirm_token = ""
         }
 
         .FlowReconnect(spec) -> {
@@ -1829,6 +1838,9 @@ store StudioStore {
                     .flow_error_msg = if vp.len() > 2 { "" + vp[2] } else { verr }
                     .flow_runnable = false
                 }
+                .proj_preview_status = "stale"
+                .proj_exec_gate_enabled = false
+                .proj_confirm_token = ""
             }
         }
 
@@ -1843,6 +1855,9 @@ store StudioStore {
             .flow_error_endpoint = ""
             .flow_error_msg = ""
             .draft_repair_needed = false
+            .proj_preview_status = "stale"
+            .proj_exec_gate_enabled = false
+            .proj_confirm_token = ""
             .sim_status = "idle"
             .sim_run_id = ""
             .sim_active_run_id = ""

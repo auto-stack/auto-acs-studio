@@ -104,7 +104,7 @@ def has_path_hazard(raw: str, *, allow_abs: bool = True) -> bool:
     if not raw or DISALLOWED_CHARS_RE.search(raw):
         return True
     p = Path(raw)
-    if not allow_abs and (p.is_absolute() or raw.startswith(("/", "\\")) or ":" in p.parts[0]):
+    if not allow_abs and (p.is_absolute() or raw.startswith(("/", "\\")) or not p.parts or ":" in p.parts[0]):
         return True
     return ".." in p.parts
 
@@ -1168,7 +1168,13 @@ def consume_confirmation(
         return False, str(exc)
 
 
-def execute_rollback_internal(target_dir: Path, backup_dir: Path, manifest: dict[str, Any]) -> tuple[list[str], list[str], str]:
+def execute_rollback_internal(
+    target_dir: Path,
+    backup_dir: Path,
+    manifest: dict[str, Any],
+    *,
+    only_paths: set[str] | None = None,
+) -> tuple[list[str], list[str], str]:
     restored: list[str] = []
     removed: list[str] = []
     backed_up = manifest.get("backed_up")
@@ -1191,7 +1197,8 @@ def execute_rollback_internal(target_dir: Path, backup_dir: Path, manifest: dict
         raw_bytes = bk_file.read_bytes()
         if sha256_bytes(raw_bytes) != entry["sha256"]:
             return [], [], "BACKUP_HASH_MISMATCH"
-        verified_backups.append((rel, dest, raw_bytes))
+        if only_paths is None or rel in only_paths:
+            verified_backups.append((rel, dest, raw_bytes))
 
     verified_created: list[tuple[str, Path]] = []
     for rel in created:
@@ -1200,7 +1207,8 @@ def execute_rollback_internal(target_dir: Path, backup_dir: Path, manifest: dict
         dest = resolve_within_target(target_dir, rel)
         if dest is None:
             return [], [], "BACKUP_PATH_HAZARD"
-        verified_created.append((rel, dest))
+        if only_paths is None or rel in only_paths:
+            verified_created.append((rel, dest))
 
     # Perform byte-for-byte atomic restore
     for rel, dest, raw_bytes in verified_backups:
@@ -1331,15 +1339,21 @@ def cmd_apply(args: argparse.Namespace) -> dict[str, Any]:
             write_atomic_text(dest, files_to_write[rel])
             written.append(rel)
     except Exception as exc:
-        # Automatic rollback on ANY partial write failure!
-        _rest, _rem, rb_err = execute_rollback_internal(target_dir, backup_dir, manifest)
+        # Automatic rollback of ONLY actually written paths (so read-only untouched subdirs don't break rollback!)
+        try:
+            _rest, _rem, rb_err = execute_rollback_internal(
+                target_dir, backup_dir, manifest, only_paths=set(written)
+            )
+            rolled_back = rb_err == ""
+        except Exception:
+            rolled_back = False
         return {
             "ok": False,
-            "status": "write_failed_rolled_back" if not rb_err else "write_failed",
+            "status": "write_failed_rolled_back" if rolled_back else "write_failed",
             "error_code": "APPLY_WRITE_FAILED",
             "error": str(exc),
             "tx_id": tx_id,
-            "rolled_back": rb_err == "",
+            "rolled_back": rolled_back,
         }
 
     return {

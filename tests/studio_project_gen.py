@@ -185,13 +185,16 @@ class TestAcs19ProjectGen(unittest.TestCase):
             self.assertEqual(gv.returncode, 0, f"gen-vue failed:\n{gv.stdout}\n{gv.stderr}")
             self.assertTrue((vue_copy / "gen" / "front" / "vue" / "src" / "stores" / "useAppStore.ts").is_file())
 
-            wl = get_wayland()
-            rc, _, _, ev = wl.run_window(
-                app_root=proj_dir,
-                script="2:send:0:HandleBump",
-                hold_ms=3500,
-                min_frames=2,
-            )
+            wl_gen = WaylandHarness()
+            try:
+                rc, _, _, ev = wl_gen.run_window(
+                    app_root=proj_dir,
+                    script="2:send:0:HandleBump",
+                    hold_ms=3500,
+                    min_frames=2,
+                )
+            finally:
+                wl_gen.close()
             self.assertEqual(rc, 0)
             st = parse_state_map(ev)
             self.assertEqual(st["st_acs_app_name"], "my-acs-app")
@@ -555,6 +558,29 @@ class TestAcs19ProjectGen(unittest.TestCase):
             self.assertFalse(rb_abs["ok"])
             self.assertEqual(rb_abs["error_code"], "BACKUP_PATH_HAZARD")
             self.assertTrue(victim.exists())
+
+            # R2-1: "." path in manifest cleanly rejected (no IndexError)
+            man_doc["created"] = ["."]
+            man_p.write_text(json.dumps(man_doc), encoding="utf-8")
+            rb_dot = run_engine("rollback", "--caller", "alice", "--target-dir", str(proj), "--tx-id", ap_s["tx_id"])
+            self.assertFalse(rb_dot["ok"])
+            self.assertEqual(rb_dot["error_code"], "BACKUP_PATH_HAZARD")
+
+            # R2-2: Read-only subdir mid-apply cleanly returns APPLY_WRITE_FAILED + rolled_back=True without wedging lockfile
+            front_dir = proj / "src/front"
+            pm2 = run_engine("merge-preview", "--draft", str(d2), "--target-dir", str(proj))
+            cm2 = run_engine("issue-confirm", "--ledger", str(ledger), "--mode", "merge", "--caller", "alice", "--target", str(proj), "--plan-digest", pm2["plan_digest"])
+            os.chmod(front_dir, 0o555)
+            try:
+                ap_ro = run_engine("apply", "--ledger", str(ledger), "--mode", "merge", "--caller", "alice", "--draft", str(d2), "--target-dir", str(proj), "--confirm-digest", cm2["confirm_digest"])
+            finally:
+                os.chmod(front_dir, 0o755)
+            self.assertFalse(ap_ro["ok"])
+            self.assertEqual(ap_ro["error_code"], "APPLY_WRITE_FAILED")
+            self.assertIs(ap_ro["rolled_back"], True)
+            # Subsequent merge-preview must still have zero conflicts!
+            pm_after = run_engine("merge-preview", "--draft", str(d2), "--target-dir", str(proj))
+            self.assertTrue(pm_after["ok"] and not pm_after["has_conflicts"], pm_after)
 
 
 def main() -> int:
