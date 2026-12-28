@@ -12,6 +12,7 @@ Spark 于 2026-12-26 在 [5bbbb993ff](https://github.com/auto-stack/auto-acs-stu
 | [ACS-17B · PLAN-002](archive/002-acs-studio-guides.md) | 五种接入指南与可验证示例 | [ACS-17A · PLAN-001](archive/001-acs-studio-app.md) | [ACS-18A · PLAN-003](archive/003-acs-studio-bricks.md) | archived · 3/3 (`32190fc`) |
 | [ACS-18A · PLAN-003](archive/003-acs-studio-bricks.md) | 真实 Brick 预览与页面拼装 | [ACS-17B · PLAN-002](archive/002-acs-studio-guides.md) | [ACS-18B · PLAN-004](archive/004-acs-studio-flows.md) | archived · 3/3 (`34258b7`) |
 | [ACS-18B · PLAN-004](archive/004-acs-studio-flows.md) | 事件连线、模拟试跑与草稿交换 | [ACS-18A · PLAN-003](archive/003-acs-studio-bricks.md) | [ACS-RC · auto-os/PLAN-116](https://github.com/auto-stack/auto-os/blob/main/docs/plans/116-acs-studio-delivery.md) | archived · 3/3 (`e907729`) |
+| [ACS-19 · PLAN-005](archive/005-acs-studio-project-codegen.md) | 新项目脚手架生成、已有工程合并预览与授权执行门禁 | [ACS-18B · PLAN-004](archive/004-acs-studio-flows.md) | 独立工程集成与目标宿主签收 | archived · 3/3 (`19916da`) |
 
 [AutoOS PLAN-115](https://github.com/auto-stack/auto-os/blob/main/docs/plans/115-acs-local-discovery.md) 和 PLAN-001 并行交换导航样本。PLAN-004 汇总四案同版成果，与 PLAN-115 和 [auto-lang/PLAN-1465](https://github.com/auto-stack/auto-lang/blob/master/docs/plans/1465-acs-website.md) 一起交给 AutoOS PLAN-116。应用 ID 与端口由 PLAN-001 核对，本轮没有系统装配。
 

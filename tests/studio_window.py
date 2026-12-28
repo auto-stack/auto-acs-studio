@@ -177,8 +177,8 @@ class TestStudioBoot(unittest.TestCase):
         self.assertIn('title_zh: "ACS Studio"', pac)
         self.assertIn('category: "system"', pac)
         self.assertIn('desktop: "true"', pac)
-        self.assertIn("front_port: 17858", pac)
-        self.assertIn("back_port: 17859", pac)
+        self.assertIn("front_port: 17860", pac)
+        self.assertIn("back_port: 17861", pac)
         self.assertNotIn("daemon:", pac, "ACS Studio must NOT declare business daemons")
 
         # 2. Clean install environment without docs/ or design prototypes
