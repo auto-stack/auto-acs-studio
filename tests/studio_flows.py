@@ -45,8 +45,8 @@ class TestFlowGraph(unittest.TestCase):
             app_root=REPO_ROOT,
             script=(
                 "2:send:0:HandleTab:bricks,"
-                "3:send:0:HandleComposerAdd:FpDownloadButton,"
-                "4:send:0:HandleComposerAdd:FpDownloadProgress,"
+                "3:send:0:HandleComposerAdd:DownloadButton,"
+                "4:send:0:HandleComposerAdd:DownloadProgress,"
                 "5:send:0:HandleFlowTemplate:download_to_reveal,"
                 "6:send:0:HandleFlowDisconnect:e1,"
                 "7:send:0:HandleFlowReconnect:e1|n1|completed_file_ref|n2|target_file_ref|file_ref|false|128|downloads.completed|files.reveal|600|1.0,"
@@ -360,7 +360,7 @@ class TestDraftExchange(unittest.TestCase):
                 script=(
                     "4:send:0:HandleTab:bricks,"
                     "6:send:0:HandleFlowTemplate:lookup_to_notes,"
-                    "8:send:0:HandleComposerAdd:FpDownloadProgress,"
+                    "8:send:0:HandleComposerAdd:DownloadProgress,"
                     f"12:send:0:HandleDraftExport:{p_mixed}"
                 ),
                 hold_ms=4000,
@@ -396,7 +396,7 @@ class TestDraftExchange(unittest.TestCase):
                 app_root=REPO_ROOT,
                 script=(
                     "2:send:0:HandleTab:bricks,"
-                    "3:send:0:HandleComposerAdd:FpDownloadButton,"
+                    "3:send:0:HandleComposerAdd:DownloadButton,"
                     f"6:send:0:HandleDraftExport:{p_layout}"
                 ),
                 hold_ms=4000,
@@ -682,7 +682,7 @@ class TestDraftExchange(unittest.TestCase):
                 app_root=REPO_ROOT,
                 script=(
                     "2:send:0:HandleTab:bricks,"
-                    "3:send:0:HandleComposerAdd:FpDownloadButton,"
+                    "3:send:0:HandleComposerAdd:DownloadButton,"
                     "4:send:0:HandleComposerSetBinding:inst-1|API_KEY=secret_value,"
                     f"6:send:0:HandleDraftExport:{p_leak}"
                 ),

@@ -60,9 +60,9 @@ widget ComposerPage (lock_status: str, lock_error: str, verified_packages: str, 
                 col (style: toolbar_card) {
                     text "1. Add Real Brick / Schematic (Same-Window Dual Package)" (style: "text-xs font-semibold text-foreground") {}
                     row (style: btn_row) {
-                        button "+ FpDownloadButton" (onclick: .AddBrick("FpDownloadButton"), style: ctrl_btn) {}
-                        button "+ FpDownloadProgress" (onclick: .AddBrick("FpDownloadProgress"), style: ctrl_btn) {}
-                        button "+ FpDownloadList" (onclick: .AddBrick("FpDownloadList"), style: ctrl_btn) {}
+                        button "+ DownloadButton" (onclick: .AddBrick("DownloadButton"), style: ctrl_btn) {}
+                        button "+ DownloadProgress" (onclick: .AddBrick("DownloadProgress"), style: ctrl_btn) {}
+                        button "+ DownloadList" (onclick: .AddBrick("DownloadList"), style: ctrl_btn) {}
                         button "+ FpLookupPanel" (onclick: .AddBrick("FpLookupPanel"), style: ctrl_btn) {}
                         button "+ Notification [Schematic]" (onclick: .AddBrick("notifications.banner.schematic"), style: ctrl_btn) {}
                     }

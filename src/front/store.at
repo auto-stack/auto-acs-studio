@@ -1,7 +1,7 @@
 // src/front/store.at — Shared ACS Studio directory, filter, detail, and navigation model (PLAN-001 T-02).
 
 use back.api: acs_load_catalog, acs_load_guides, acs_verify_brick_locks, acs_sample_download_bundle, acs_load_flow_samples, acs_export_draft, acs_import_draft, acs_preview_project_merge
-use bricks.registry: brick_dep_name, brick_capability_key, brick_kind, default_slot_for_brick, check_slot_compatibility
+use bricks.registry: canonical_brick_id, brick_dep_name, brick_capability_key, brick_kind, default_slot_for_brick, check_slot_compatibility
 use bricks.layout: serialize_layout_json, summarize_layout_order, summarize_bindings
 use flows.graph: validate_flow_graph, summarize_flow_edges, summarize_flow_nodes
 use flows.simulator: simulate_flow_run
@@ -1521,15 +1521,16 @@ store StudioStore {
                 let want_brick str = "" + parts[0]
                 let ekind str = "" + parts[1]
                 let epayload str = "" + parts[2]
+                let want_canon str = canonical_brick_id(want_brick)
                 var target_id str = ""
                 for inst in .brick_instances {
-                    if ("" + inst.instance_id) == .brick_selected_id && ("" + inst.brick_id) == want_brick {
+                    if ("" + inst.instance_id) == .brick_selected_id && canonical_brick_id("" + inst.brick_id) == want_canon {
                         target_id = "" + inst.instance_id
                     }
                 }
                 if target_id == "" {
                     for inst in .brick_instances {
-                        if target_id == "" && ("" + inst.brick_id) == want_brick {
+                        if target_id == "" && canonical_brick_id("" + inst.brick_id) == want_canon {
                             target_id = "" + inst.instance_id
                         }
                     }

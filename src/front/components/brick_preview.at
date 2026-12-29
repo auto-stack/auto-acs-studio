@@ -1,14 +1,14 @@
 // src/front/components/brick_preview.at — Real Fp* Brick same-window mount widgets (PLAN-003 T-01/T-02).
 //
 // Mounts real components from BOTH locked packages in the same AutoUI window:
-//   - downloadsfp (pkg: fpack@0.1.0, ns: downloads): FpDownloadButton, FpDownloadProgress, FpDownloadList
-//   - lookupfp    (pkg: fpack@0.1.0, ns: lookup):    FpLookupPanel
+//   - download_brick (pkg: download-brick@0.2.0, ns: downloads): DownloadButton, DownloadProgress, DownloadList
+//   - lookupfp       (pkg: fpack@0.1.0, ns: lookup):             FpLookupPanel
 // Uses exact AutoUI `on_<snake>` <-> `PascalCase` prop forwarding (no dead child `emit` handlers)
 // and resides under `src/front/components/` so `gen-vue` emits real Vue SFCs.
 
-use downloadsfp.fp_download_button: FpDownloadButton
-use downloadsfp.fp_download_progress: FpDownloadProgress
-use downloadsfp.fp_download_list: FpDownloadList
+use download_brick.download_button: DownloadButton
+use download_brick.download_progress: DownloadProgress
+use download_brick.download_list: DownloadList
 use lookupfp.fp_lookup_panel: FpLookupPanel
 use bricks.registry: brick_display_name, brick_provenance, brick_variant_label
 use bricks.samples: sample_button_label, sample_button_disabled, sample_progress_state, sample_progress_pct, sample_progress_indeterminate, sample_progress_bytes, sample_progress_speed, sample_lookup_state, sample_lookup_status, sample_lookup_items
@@ -55,9 +55,9 @@ widget BrickInstanceView (instance_id: str, sub_gen: int, brick_id: str, state_m
                 }
             }
 
-            if .brick_id == "FpDownloadButton" {
+            if .brick_id == "DownloadButton" || .brick_id == "FpDownloadButton" {
                 row (style: "w-full flex flex-row items-center gap-3 py-1") {
-                    FpDownloadButton {
+                    DownloadButton {
                         label: sample_button_label(.state_mode, .event_count),
                         disabled: sample_button_disabled(.state_mode),
                         on_submit: .Submit
@@ -66,9 +66,9 @@ widget BrickInstanceView (instance_id: str, sub_gen: int, brick_id: str, state_m
                 }
             }
 
-            if .brick_id == "FpDownloadProgress" {
+            if .brick_id == "DownloadProgress" || .brick_id == "FpDownloadProgress" {
                 col (style: "w-full py-1") {
-                    FpDownloadProgress {
+                    DownloadProgress {
                         state: sample_progress_state(.state_mode),
                         progress_pct: sample_progress_pct(.state_mode, .event_count),
                         indeterminate: sample_progress_indeterminate(.state_mode),
@@ -78,10 +78,10 @@ widget BrickInstanceView (instance_id: str, sub_gen: int, brick_id: str, state_m
                 }
             }
 
-            if .brick_id == "FpDownloadList" {
+            if .brick_id == "DownloadList" || .brick_id == "FpDownloadList" {
                 col (style: "w-full py-1") {
                     if .state_mode == "empty" {
-                        FpDownloadList {
+                        DownloadList {
                             items: [],
                             selected_id: .selected_task_id,
                             loading: false,
@@ -94,7 +94,7 @@ widget BrickInstanceView (instance_id: str, sub_gen: int, brick_id: str, state_m
                             on_retry_connect: .RetryConnect
                         }
                     } else if .state_mode == "busy" {
-                        FpDownloadList {
+                        DownloadList {
                             items: .tasks_busy,
                             selected_id: .selected_task_id,
                             loading: true,
@@ -107,7 +107,7 @@ widget BrickInstanceView (instance_id: str, sub_gen: int, brick_id: str, state_m
                             on_retry_connect: .RetryConnect
                         }
                     } else if .state_mode == "failed" {
-                        FpDownloadList {
+                        DownloadList {
                             items: .tasks_failed,
                             selected_id: .selected_task_id,
                             loading: false,
@@ -120,7 +120,7 @@ widget BrickInstanceView (instance_id: str, sub_gen: int, brick_id: str, state_m
                             on_retry_connect: .RetryConnect
                         }
                     } else if .state_mode == "readonly" {
-                        FpDownloadList {
+                        DownloadList {
                             items: .tasks_readonly,
                             selected_id: .selected_task_id,
                             loading: false,
@@ -133,7 +133,7 @@ widget BrickInstanceView (instance_id: str, sub_gen: int, brick_id: str, state_m
                             on_retry_connect: .RetryConnect
                         }
                     } else {
-                        FpDownloadList {
+                        DownloadList {
                             items: .tasks_compact,
                             selected_id: .selected_task_id,
                             loading: false,

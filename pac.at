@@ -29,7 +29,7 @@ dep stylekit {
     path: "vendor/stylekit"
 }
 
-dep downloadsfp {
+dep download_brick {
     path: "../auto-get/src/front/components"
 }
 

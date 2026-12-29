@@ -1,9 +1,9 @@
-// Reproducible isolated AutoUI sample mounting real `FpDownloadButton` and `FpDownloadProgress`
-// from `downloadsfp` with sample callbacks and zero network/business writes (PLAN-002 T-02).
+// Reproducible isolated AutoUI sample mounting real `DownloadButton` and `DownloadProgress`
+// from `download-brick` with sample callbacks and zero network/business writes (PLAN-002 T-02; ACS-15).
 
 use themes.themes: Auto
-use downloadsfp.fp_download_button: FpDownloadButton
-use downloadsfp.fp_download_progress: FpDownloadProgress
+use download_brick.download_button: DownloadButton
+use download_brick.download_progress: DownloadProgress
 
 widget App {
     msg Msg { Init, SampleSubmit, ToggleState }
@@ -24,12 +24,12 @@ widget App {
     view {
         col (style: "flex flex-col gap-3 p-4 bg-background text-foreground") {
             text "Simulated Download Brick Sample" (style: "text-sm font-semibold text-foreground") {}
-            FpDownloadButton {
+            DownloadButton {
                 label: "Start Sample Download",
                 disabled: false,
                 on_submit: .SampleSubmit
             }
-            FpDownloadProgress {
+            DownloadProgress {
                 state: .sample_state,
                 progress_pct: .sample_pct,
                 indeterminate: false,

@@ -65,9 +65,9 @@ class TestBrickPackages(unittest.TestCase):
             app_root=REPO_ROOT,
             script=(
                 "2:send:0:HandleTab:bricks,"
-                "3:send:0:HandleComposerAdd:FpDownloadButton,"
-                "4:send:0:HandleComposerAdd:FpDownloadProgress,"
-                "5:send:0:HandleComposerAdd:FpDownloadList,"
+                "3:send:0:HandleComposerAdd:DownloadButton,"
+                "4:send:0:HandleComposerAdd:DownloadProgress,"
+                "5:send:0:HandleComposerAdd:DownloadList,"
                 "6:send:0:HandleComposerAdd:FpLookupPanel,"
                 "7:send:0:HandleBrickEvent:inst-1@1|submit|download,"
                 "8:send:0:HandleBrickEvent:inst-4@4|lookup_submit|apple"
@@ -77,12 +77,12 @@ class TestBrickPackages(unittest.TestCase):
         )
         st = parse_state_map(ev)
         self.assertEqual(st["st_brick_lock_status"], "ok")
-        self.assertIn("downloadsfp(fpack@0.1.0/ns:downloads)", st["st_brick_verified_packages"])
+        self.assertIn("download_brick(download-brick@0.2.0/ns:downloads)", st["st_brick_verified_packages"])
         self.assertIn("lookupfp(fpack@0.1.0/ns:lookup)", st["st_brick_verified_packages"])
         for sym in (
-            "downloadsfp:FpDownloadButton",
-            "downloadsfp:FpDownloadProgress",
-            "downloadsfp:FpDownloadList",
+            "download_brick:DownloadButton",
+            "download_brick:DownloadProgress",
+            "download_brick:DownloadList",
             "lookupfp:FpLookupPanel",
         ):
             self.assertIn(sym, st["st_brick_verified_exports"])
@@ -92,7 +92,7 @@ class TestBrickPackages(unittest.TestCase):
         self.assertEqual(layout["schema"], "acs.studio.layout/1")
         self.assertEqual(len(layout["instances"]), 4)
         mounted_deps = {i["dep_name"] for i in layout["instances"]}
-        self.assertEqual(mounted_deps, {"downloadsfp", "lookupfp"})
+        self.assertEqual(mounted_deps, {"download_brick", "lookupfp"})
         self.assertEqual(st["st_brick_active_subs"], 4)
         self.assertEqual(st["st_brick_total_callbacks"], 2)
         self.assertIn("inst-1:1", st["st_brick_instance_events"])
@@ -117,9 +117,9 @@ class TestBrickPackages(unittest.TestCase):
                 "pages/composer.vue",
                 "components/BrickInstanceView.vue",
                 "components/BrickPreviewBanner.vue",
-                "components/FpDownloadButton.vue",
-                "components/FpDownloadProgress.vue",
-                "components/FpDownloadList.vue",
+                "components/DownloadButton.vue",
+                "components/DownloadProgress.vue",
+                "components/DownloadList.vue",
                 "components/FpLookupPanel.vue",
             ):
                 found = list(vue_root.rglob(Path(rel).name))
@@ -160,7 +160,7 @@ class TestBrickPackages(unittest.TestCase):
                     _, _, _, ev = wl.run_window(
                         app_root=REPO_ROOT,
                         env_extra={"ACS_STUDIO_BRICK_LOCKS_PATH": lp},
-                        script="2:send:0:HandleTab:bricks,3:send:0:HandleComposerAdd:FpDownloadButton",
+                        script="2:send:0:HandleTab:bricks,3:send:0:HandleComposerAdd:DownloadButton",
                         hold_ms=2200,
                         min_frames=2,
                     )
@@ -195,7 +195,7 @@ class TestBrickPackages(unittest.TestCase):
                     _, _, _, ev = wl.run_window(
                         app_root=REPO_ROOT,
                         env_extra={"ACS_STUDIO_BRICK_LOCKS_PATH": lp},
-                        script="2:send:0:HandleTab:bricks,3:send:0:HandleComposerAdd:FpDownloadButton",
+                        script="2:send:0:HandleTab:bricks,3:send:0:HandleComposerAdd:DownloadButton",
                         hold_ms=2200,
                         min_frames=2,
                     )
@@ -224,7 +224,7 @@ class TestBrickPackages(unittest.TestCase):
             try:
                 _, _, _, ev = wl.run_window(
                     app_root=bad_app,
-                    script="2:send:0:HandleTab:bricks,3:send:0:HandleComposerAdd:FpDownloadList",
+                    script="2:send:0:HandleTab:bricks,3:send:0:HandleComposerAdd:DownloadList",
                     hold_ms=3000,
                     min_frames=2,
                 )
@@ -251,8 +251,8 @@ class TestBrickLifecycle(unittest.TestCase):
             app_root=REPO_ROOT,
             script=(
                 "2:send:0:HandleTab:bricks,"
-                "3:send:0:HandleComposerAdd:FpDownloadButton,"
-                "4:send:0:HandleComposerAdd:FpDownloadButton,"
+                "3:send:0:HandleComposerAdd:DownloadButton,"
+                "4:send:0:HandleComposerAdd:DownloadButton,"
                 "5:send:0:HandleComposerAdd:FpLookupPanel,"
                 "6:send:0:HandleBrickEvent:inst-1@1|submit|download,"
                 "7:send:0:HandleBrickEvent:inst-1@1|submit|download,"
@@ -277,7 +277,7 @@ class TestBrickLifecycle(unittest.TestCase):
             app_root=REPO_ROOT,
             script=(
                 "2:send:0:HandleTab:bricks,"
-                "3:send:0:HandleComposerAdd:FpDownloadList,"
+                "3:send:0:HandleComposerAdd:DownloadList,"
                 "4:send:0:HandleComposerState:busy,"
                 "5:send:0:HandleComposerState:failed,"
                 "6:send:0:HandleComposerState:readonly,"
@@ -300,8 +300,8 @@ class TestBrickLifecycle(unittest.TestCase):
             app_root=REPO_ROOT,
             script=(
                 "2:send:0:HandleTab:bricks,"
-                "3:send:0:HandleComposerAdd:FpDownloadButton,"
-                "4:send:0:HandleComposerReplace:FpDownloadProgress,"
+                "3:send:0:HandleComposerAdd:DownloadButton,"
+                "4:send:0:HandleComposerReplace:DownloadProgress,"
                 "5:send:0:HandleBrickEvent:inst-1@1|submit|stale_after_replace,"
                 "6:send:0:HandleComposerReqDelete,"
                 "7:send:0:HandleComposerConfirmDelete,"
@@ -321,7 +321,7 @@ class TestBrickLifecycle(unittest.TestCase):
             app_root=REPO_ROOT,
             script=(
                 "2:send:0:HandleTab:bricks,"
-                "3:send:0:HandleComposerAdd:FpDownloadList,"
+                "3:send:0:HandleComposerAdd:DownloadList,"
                 "4:send:0:HandleComposerAdd:FpLookupPanel,"
                 "5:send:0:HandleComposerClose,"
                 "6:send:0:HandleBrickEvent:inst-1@1|select|stale_after_close,"
@@ -347,8 +347,8 @@ class TestBrickLayout(unittest.TestCase):
             app_root=REPO_ROOT,
             script=(
                 "2:send:0:HandleTab:bricks,"
-                "3:send:0:HandleComposerAdd:FpDownloadButton,"
-                "4:send:0:HandleComposerAdd:FpDownloadList,"
+                "3:send:0:HandleComposerAdd:DownloadButton,"
+                "4:send:0:HandleComposerAdd:DownloadList,"
                 "5:send:0:HandleComposerSetBinding:inst-2|downloads.completed->file-reveal.target,"
                 "6:send:0:HandleComposerMoveUp,"
                 "7:send:0:HandleComposerReqDelete"
@@ -368,7 +368,7 @@ class TestBrickLayout(unittest.TestCase):
             app_root=REPO_ROOT,
             script=(
                 "2:send:0:HandleTab:bricks,"
-                "3:send:0:HandleComposerAdd:FpDownloadButton,"
+                "3:send:0:HandleComposerAdd:DownloadButton,"
                 "4:send:0:HandleComposerSetBinding:inst-1|btn.submit->downloads.submit,"
                 "5:send:0:HandleComposerReqDelete,"
                 "6:send:0:HandleComposerConfirmDelete,"
@@ -387,14 +387,14 @@ class TestBrickLayout(unittest.TestCase):
         self.assertEqual(st["st_brick_bindings_summary"], "inst-1=btn.submit->downloads.submit")
 
     def test_v02e_per_instance_download_list_isolation_in_rendered_frames(self):
-        """F-02: switching inst-2 to empty must NOT wipe inst-1's rendered FpDownloadList tasks."""
+        """F-02: switching inst-2 to empty must NOT wipe inst-1's rendered DownloadList tasks."""
         wl = get_wayland()
         _, _, _, ev = wl.run_window(
             app_root=REPO_ROOT,
             script=(
                 "3:send:0:HandleTab:bricks,"
-                "5:send:0:HandleComposerAdd:FpDownloadList,"
-                "7:send:0:HandleComposerAdd:FpDownloadList,"
+                "5:send:0:HandleComposerAdd:DownloadList,"
+                "7:send:0:HandleComposerAdd:DownloadList,"
                 "9:send:0:HandleComposerState:empty"
             ),
             hold_ms=4500,
@@ -414,14 +414,14 @@ class TestBrickLayout(unittest.TestCase):
         )
 
     def test_v03d_real_pointer_clicks_on_download_bricks_and_composer(self):
-        """F-01: real clickmsg on rendered FpDownloadButton, FpDownloadList, and ComposerPage MoveUp dispatches to App."""
+        """F-01: real clickmsg on rendered DownloadButton, DownloadList, and ComposerPage MoveUp dispatches to App."""
         wl = get_wayland()
         _, _, _, ev = wl.run_window(
             app_root=REPO_ROOT,
             script=(
                 "2:send:0:HandleTab:bricks,"
-                "3:send:0:HandleComposerAdd:FpDownloadButton,"
-                "4:send:0:HandleComposerAdd:FpDownloadList,"
+                "3:send:0:HandleComposerAdd:DownloadButton,"
+                "4:send:0:HandleComposerAdd:DownloadList,"
                 "12:clickmsg:0:HandleRealDlSubmit,"
                 "14:clickmsg:0:HandleRealDlSelect,"
                 "16:clickmsg:0:HandleComposerMoveUp"
@@ -437,6 +437,27 @@ class TestBrickLayout(unittest.TestCase):
         self.assertEqual(st["st_brick_layout_order"], "inst-2@main,inst-1@toolbar")
         self.assertEqual(st["st_brick_network_writes"], 0)
         self.assertEqual(st["st_brick_business_writes"], 0)
+
+    def test_v03f_legacy_fp_download_aliases_receive_live_callbacks(self):
+        """ACS-15 compat: legacy FpDownloadButton/FpDownloadList draft IDs still receive live callbacks."""
+        wl = get_wayland()
+        _, _, _, ev = wl.run_window(
+            app_root=REPO_ROOT,
+            script=(
+                "2:send:0:HandleTab:bricks,"
+                "3:send:0:HandleComposerAdd:FpDownloadButton,"
+                "4:send:0:HandleComposerAdd:FpDownloadList,"
+                "12:clickmsg:0:HandleRealDlSubmit,"
+                "14:clickmsg:0:HandleRealDlSelect"
+            ),
+            hold_ms=4500,
+            min_frames=2,
+        )
+        st = parse_state_map(ev)
+        self.assertEqual(st["st_brick_active_subs"], 2)
+        self.assertEqual(st["st_brick_total_callbacks"], 2)
+        self.assertIn("inst-1:1", st["st_brick_instance_events"])
+        self.assertIn("inst-2:1", st["st_brick_instance_events"])
 
     def test_v03e_real_pointer_clicks_on_lookup_brick_and_undo(self):
         """F-01: real clickmsg on rendered FpLookupPanel controls and ComposerPage Undo dispatches to App."""
@@ -467,7 +488,7 @@ class TestBrickLayout(unittest.TestCase):
             script=(
                 "2:send:0:HandleTab:bricks,"
                 "3:send:0:ToggleLayout,"
-                "4:send:0:HandleComposerAdd:FpDownloadList,"
+                "4:send:0:HandleComposerAdd:DownloadList,"
                 "5:send:0:HandleComposerAdd:FpLookupPanel,"
                 "6:send:0:HandleComposerPrev,"
                 "7:send:0:HandleComposerMoveSlot:toolbar"

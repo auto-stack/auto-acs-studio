@@ -57,8 +57,8 @@ def sample_draft_v1() -> dict:
                 {
                     "instance_id": "inst-1",
                     "capability_key": "downloads",
-                    "brick_id": "FpDownloadButton",
-                    "dep_name": "downloadsfp",
+                    "brick_id": "DownloadButton",
+                    "dep_name": "download_brick",
                     "kind": "button",
                     "state_mode": "compact",
                     "slot": "toolbar",

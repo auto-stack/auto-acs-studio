@@ -467,10 +467,10 @@ widget App {
         .HandleComposerUndo -> { StudioStore.ComposerUndo() }
         .HandleComposerClose -> { StudioStore.ComposerClosePreview() }
         .HandleBrickEvent(pkt) -> { StudioStore.HandleBrickEvent(pkt) }
-        .HandleRealDlSubmit -> { StudioStore.HandleRealBrickCallback("FpDownloadButton|submit|download") }
-        .HandleRealDlSelect(tid) -> { StudioStore.HandleRealBrickCallback("FpDownloadList|select|" + tid) }
-        .HandleRealDlAction(act) -> { StudioStore.HandleRealBrickCallback("FpDownloadList|action|" + act) }
-        .HandleRealDlRetry -> { StudioStore.HandleRealBrickCallback("FpDownloadList|retry|reconnect") }
+        .HandleRealDlSubmit -> { StudioStore.HandleRealBrickCallback("DownloadButton|submit|download") }
+        .HandleRealDlSelect(tid) -> { StudioStore.HandleRealBrickCallback("DownloadList|select|" + tid) }
+        .HandleRealDlAction(act) -> { StudioStore.HandleRealBrickCallback("DownloadList|action|" + act) }
+        .HandleRealDlRetry -> { StudioStore.HandleRealBrickCallback("DownloadList|retry|reconnect") }
         .HandleRealLkQuery(q) -> { StudioStore.HandleRealBrickCallback("FpLookupPanel|query_edit|" + q) }
         .HandleRealLkSubmit(q) -> { StudioStore.HandleRealBrickCallback("FpLookupPanel|lookup_submit|" + q) }
         .HandleRealLkSource(src) -> { StudioStore.HandleRealBrickCallback("FpLookupPanel|lookup_source|" + src) }

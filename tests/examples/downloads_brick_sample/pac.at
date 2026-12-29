@@ -1,7 +1,7 @@
-// Reproducible isolated UI Brick example for PLAN-002 T-02 (`downloadsfp` sample).
+// Reproducible isolated UI Brick example for PLAN-002 T-02 (`download-brick` sample).
 name: "acs-downloads-brick-example"
 title: "Downloads Brick Example"
-version: "0.1.0"
+version: "0.2.0"
 scene: "ui"
 render: "vue"
 shadcn: off
@@ -11,6 +11,6 @@ dep themes {
     path: "../../../vendor/themes"
 }
 
-dep downloadsfp {
+dep download_brick {
     path: "../../../../auto-get/src/front/components"
 }

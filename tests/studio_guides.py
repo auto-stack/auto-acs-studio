@@ -184,8 +184,8 @@ class TestGuidesExamples(unittest.TestCase):
                     f"{case['id']}: expected reason prefix {case['expected_reason_prefix']!r}, got {res['reasons']}",
                 )
 
-    def test_v02b_real_downloadsfp_brick_example_ace_and_vue(self):
-        # Run real isolated FpDownloadButton + FpDownloadProgress sample in its own headless Weston ACE
+    def test_v02b_real_download_brick_example_ace_and_vue(self):
+        # Run real isolated DownloadButton + DownloadProgress sample in its own headless Weston ACE
         wl = WaylandHarness()
         try:
             _, _, _, ev = wl.run_window(
@@ -245,7 +245,7 @@ class TestGuidesOfflineAndPrivacy(unittest.TestCase):
         self.assertEqual(st["st_guide_contract"], "downloads.fpack/1")
         self.assertEqual(st["st_copy_count"], 1)
         self.assertEqual(st["st_isolated_clipboard"], st["st_guide_snippet"])
-        self.assertIn("FpDownloadButton", st["st_isolated_clipboard"])
+        self.assertIn("DownloadButton", st["st_isolated_clipboard"])
         self.assertEqual(st["st_user_open_count"], 0, "copying guide snippet must trigger zero business actions")
 
     def test_v03c_offline_studio_host_mismatch_withdraws_runnable(self):
