@@ -63,7 +63,7 @@ widget ComposerPage (lock_status: str, lock_error: str, verified_packages: str, 
                         button "+ DownloadButton" (onclick: .AddBrick("DownloadButton"), style: ctrl_btn) {}
                         button "+ DownloadProgress" (onclick: .AddBrick("DownloadProgress"), style: ctrl_btn) {}
                         button "+ DownloadList" (onclick: .AddBrick("DownloadList"), style: ctrl_btn) {}
-                        button "+ FpLookupPanel" (onclick: .AddBrick("FpLookupPanel"), style: ctrl_btn) {}
+                        button "+ LookupPanel" (onclick: .AddBrick("LookupPanel"), style: ctrl_btn) {}
                         button "+ Notification [Schematic]" (onclick: .AddBrick("notifications.banner.schematic"), style: ctrl_btn) {}
                     }
 

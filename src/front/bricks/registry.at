@@ -1,15 +1,16 @@
-// src/front/bricks/registry.at — Locked real Brick catalog & provenance metadata (PLAN-003 T-01; ACS-15 `download-brick`).
+// src/front/bricks/registry.at — Locked real Brick catalog & provenance metadata (PLAN-003 T-01; ACS-15 `download-brick` & `lookup-brick`).
 //
 // Strictly separates:
-//   - "real_export": genuine Brick components mounted from locked pac.at deps (download_brick / lookupfp)
+//   - "real_export": genuine Brick components mounted from locked pac.at deps (download_brick / lookup_brick)
 //   - "prop_variant": same real component rendered under distinct prop configurations
 //   - "schematic_placeholder": non-real visual placeholders for UI-less capabilities (never masquerades as real)
-// Legacy `FpDownload*` IDs remain accepted as compatibility aliases mapping to canonical `Download*` widgets.
+// Legacy `FpDownload*` and `FpLookupPanel` IDs remain accepted as compatibility aliases mapping to canonical widgets.
 
 pub fn canonical_brick_id(brick_id str) str {
     if brick_id == "FpDownloadButton" { return "DownloadButton" }
     if brick_id == "FpDownloadProgress" { return "DownloadProgress" }
     if brick_id == "FpDownloadList" { return "DownloadList" }
+    if brick_id == "FpLookupPanel" { return "LookupPanel" }
     return brick_id
 }
 
@@ -17,7 +18,7 @@ pub fn brick_display_name(brick_id str) str {
     if brick_id == "DownloadButton" || brick_id == "FpDownloadButton" { return "Download Action Button (DownloadButton)" }
     if brick_id == "DownloadProgress" || brick_id == "FpDownloadProgress" { return "Download Progress Bar (DownloadProgress)" }
     if brick_id == "DownloadList" || brick_id == "FpDownloadList" { return "Download Task List (DownloadList)" }
-    if brick_id == "FpLookupPanel" { return "Quick Lookup Panel (FpLookupPanel)" }
+    if brick_id == "LookupPanel" || brick_id == "FpLookupPanel" { return "Quick Lookup Panel (LookupPanel)" }
     if brick_id == "notifications.banner.schematic" { return "Notification Banner [Schematic Placeholder]" }
     return "Unknown Brick (" + brick_id + ")"
 }
@@ -26,7 +27,7 @@ pub fn brick_provenance(brick_id str) str {
     if brick_id == "DownloadButton" || brick_id == "FpDownloadButton" { return "real_export · dep:download_brick · pkg:download-brick@0.2.0 · ns:downloads · auto-get@8159d54" }
     if brick_id == "DownloadProgress" || brick_id == "FpDownloadProgress" { return "real_export · dep:download_brick · pkg:download-brick@0.2.0 · ns:downloads · auto-get@8159d54" }
     if brick_id == "DownloadList" || brick_id == "FpDownloadList" { return "real_export · dep:download_brick · pkg:download-brick@0.2.0 · ns:downloads · auto-get@8159d54 · host:FpTaskView" }
-    if brick_id == "FpLookupPanel" { return "real_export · dep:lookupfp · pkg:fpack@0.1.0 · ns:lookup · auto-lookup@536787c" }
+    if brick_id == "LookupPanel" || brick_id == "FpLookupPanel" { return "real_export · dep:lookup_brick · pkg:lookup-brick@0.2.0 · ns:lookup · auto-lookup@50607ab" }
     if brick_id == "notifications.banner.schematic" { return "schematic_placeholder · no real Brick export in v0.6" }
     return "unverified"
 }
@@ -35,8 +36,8 @@ pub fn brick_dep_name(brick_id str) str {
     if brick_id == "DownloadButton" || brick_id == "DownloadProgress" || brick_id == "DownloadList" || brick_id == "FpDownloadButton" || brick_id == "FpDownloadProgress" || brick_id == "FpDownloadList" {
         return "download_brick"
     }
-    if brick_id == "FpLookupPanel" {
-        return "lookupfp"
+    if brick_id == "LookupPanel" || brick_id == "FpLookupPanel" {
+        return "lookup_brick"
     }
     return "schematic"
 }
@@ -45,14 +46,14 @@ pub fn brick_capability_key(brick_id str) str {
     if brick_id == "DownloadButton" || brick_id == "DownloadProgress" || brick_id == "DownloadList" || brick_id == "FpDownloadButton" || brick_id == "FpDownloadProgress" || brick_id == "FpDownloadList" {
         return "downloads"
     }
-    if brick_id == "FpLookupPanel" {
+    if brick_id == "LookupPanel" || brick_id == "FpLookupPanel" {
         return "quick-lookup"
     }
     return "notifications"
 }
 
 pub fn brick_kind(brick_id str) str {
-    if brick_id == "DownloadButton" || brick_id == "DownloadProgress" || brick_id == "DownloadList" || brick_id == "FpDownloadButton" || brick_id == "FpDownloadProgress" || brick_id == "FpDownloadList" || brick_id == "FpLookupPanel" {
+    if brick_id == "DownloadButton" || brick_id == "DownloadProgress" || brick_id == "DownloadList" || brick_id == "FpDownloadButton" || brick_id == "FpDownloadProgress" || brick_id == "FpDownloadList" || brick_id == "LookupPanel" || brick_id == "FpLookupPanel" {
         return "real_export"
     }
     return "schematic_placeholder"
@@ -65,7 +66,7 @@ pub fn brick_variant_label(brick_id str, state_mode str) str {
         }
         return "prop_variant:cards (compact=true)"
     }
-    if brick_id == "FpLookupPanel" {
+    if brick_id == "LookupPanel" || brick_id == "FpLookupPanel" {
         if state_mode == "full" {
             return "prop_variant:zh-reference"
         }
@@ -78,7 +79,7 @@ pub fn default_slot_for_brick(brick_id str) str {
     if brick_id == "DownloadButton" || brick_id == "DownloadProgress" || brick_id == "FpDownloadButton" || brick_id == "FpDownloadProgress" {
         return "toolbar"
     }
-    if brick_id == "FpLookupPanel" {
+    if brick_id == "LookupPanel" || brick_id == "FpLookupPanel" {
         return "sidebar"
     }
     return "main"
@@ -112,9 +113,9 @@ pub fn check_slot_compatibility(brick_id str, state_mode str, slot str) str {
         }
         return ""
     }
-    if brick_id == "FpLookupPanel" {
+    if brick_id == "LookupPanel" || brick_id == "FpLookupPanel" {
         if slot == "toolbar" {
-            return "FpLookupPanel requires multi-line panel height and cannot fit in toolbar slot."
+            return "LookupPanel requires multi-line panel height and cannot fit in toolbar slot."
         }
         return ""
     }

@@ -33,7 +33,7 @@ dep download_brick {
     path: "../auto-get/src/front/components"
 }
 
-dep lookupfp {
+dep lookup_brick {
     path: "../auto-lookup/src/front/components"
 }
 

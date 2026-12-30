@@ -471,11 +471,11 @@ widget App {
         .HandleRealDlSelect(tid) -> { StudioStore.HandleRealBrickCallback("DownloadList|select|" + tid) }
         .HandleRealDlAction(act) -> { StudioStore.HandleRealBrickCallback("DownloadList|action|" + act) }
         .HandleRealDlRetry -> { StudioStore.HandleRealBrickCallback("DownloadList|retry|reconnect") }
-        .HandleRealLkQuery(q) -> { StudioStore.HandleRealBrickCallback("FpLookupPanel|query_edit|" + q) }
-        .HandleRealLkSubmit(q) -> { StudioStore.HandleRealBrickCallback("FpLookupPanel|lookup_submit|" + q) }
-        .HandleRealLkSource(src) -> { StudioStore.HandleRealBrickCallback("FpLookupPanel|lookup_source|" + src) }
-        .HandleRealLkCopy(txt) -> { StudioStore.HandleRealBrickCallback("FpLookupPanel|lookup_copy|" + txt) }
-        .HandleRealLkClose -> { StudioStore.HandleRealBrickCallback("FpLookupPanel|lookup_close|close") }
+        .HandleRealLkQuery(q) -> { StudioStore.HandleRealBrickCallback("LookupPanel|query_edit|" + q) }
+        .HandleRealLkSubmit(q) -> { StudioStore.HandleRealBrickCallback("LookupPanel|lookup_submit|" + q) }
+        .HandleRealLkSource(src) -> { StudioStore.HandleRealBrickCallback("LookupPanel|lookup_source|" + src) }
+        .HandleRealLkCopy(txt) -> { StudioStore.HandleRealBrickCallback("LookupPanel|lookup_copy|" + txt) }
+        .HandleRealLkClose -> { StudioStore.HandleRealBrickCallback("LookupPanel|lookup_close|close") }
         .HandleFlowTemplate(tid) -> { StudioStore.FlowLoadTemplate(tid) }
         .HandleFlowAddNode(s) -> { StudioStore.FlowAddNode(s) }
         .HandleFlowConnect(s) -> { StudioStore.FlowConnect(s) }

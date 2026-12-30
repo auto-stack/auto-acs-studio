@@ -2,14 +2,14 @@
 //
 // Mounts real components from BOTH locked packages in the same AutoUI window:
 //   - download_brick (pkg: download-brick@0.2.0, ns: downloads): DownloadButton, DownloadProgress, DownloadList
-//   - lookupfp       (pkg: fpack@0.1.0, ns: lookup):             FpLookupPanel
+//   - lookup_brick   (pkg: lookup-brick@0.2.0, ns: lookup):      LookupPanel
 // Uses exact AutoUI `on_<snake>` <-> `PascalCase` prop forwarding (no dead child `emit` handlers)
 // and resides under `src/front/components/` so `gen-vue` emits real Vue SFCs.
 
 use download_brick.download_button: DownloadButton
 use download_brick.download_progress: DownloadProgress
 use download_brick.download_list: DownloadList
-use lookupfp.fp_lookup_panel: FpLookupPanel
+use lookup_brick.lookup_panel: LookupPanel
 use bricks.registry: brick_display_name, brick_provenance, brick_variant_label
 use bricks.samples: sample_button_label, sample_button_disabled, sample_progress_state, sample_progress_pct, sample_progress_indeterminate, sample_progress_bytes, sample_progress_speed, sample_lookup_state, sample_lookup_status, sample_lookup_items
 use bricks.preview: preview_banner_text, preview_list_error_msg, preview_list_empty_msg, preview_resource_version
@@ -149,9 +149,9 @@ widget BrickInstanceView (instance_id: str, sub_gen: int, brick_id: str, state_m
                 }
             }
 
-            if .brick_id == "FpLookupPanel" {
+            if .brick_id == "LookupPanel" || .brick_id == "FpLookupPanel" {
                 col (style: "w-full min-h-[200px] border border-border/60 rounded-lg overflow-hidden") {
-                    FpLookupPanel {
+                    LookupPanel {
                         query_text: .lookup_query,
                         shown_query: .lookup_query,
                         source: .lookup_source,

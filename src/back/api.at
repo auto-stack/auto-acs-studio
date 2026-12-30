@@ -615,7 +615,7 @@ fn impl_verify_brick_locks() BrickLockResult {
             ok: false,
             status: "missing",
             error_code: "BRICK_PACKAGE_MISSING",
-            error_message: "Expected at least 2 locked real Brick packages (download_brick, lookupfp).",
+            error_message: "Expected at least 2 locked real Brick packages (download_brick, lookup_brick).",
             verified_packages: "",
             verified_exports: "",
             raw_json: ""

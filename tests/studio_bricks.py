@@ -68,7 +68,7 @@ class TestBrickPackages(unittest.TestCase):
                 "3:send:0:HandleComposerAdd:DownloadButton,"
                 "4:send:0:HandleComposerAdd:DownloadProgress,"
                 "5:send:0:HandleComposerAdd:DownloadList,"
-                "6:send:0:HandleComposerAdd:FpLookupPanel,"
+                "6:send:0:HandleComposerAdd:LookupPanel,"
                 "7:send:0:HandleBrickEvent:inst-1@1|submit|download,"
                 "8:send:0:HandleBrickEvent:inst-4@4|lookup_submit|apple"
             ),
@@ -78,12 +78,12 @@ class TestBrickPackages(unittest.TestCase):
         st = parse_state_map(ev)
         self.assertEqual(st["st_brick_lock_status"], "ok")
         self.assertIn("download_brick(download-brick@0.2.0/ns:downloads)", st["st_brick_verified_packages"])
-        self.assertIn("lookupfp(fpack@0.1.0/ns:lookup)", st["st_brick_verified_packages"])
+        self.assertIn("lookup_brick(lookup-brick@0.2.0/ns:lookup)", st["st_brick_verified_packages"])
         for sym in (
             "download_brick:DownloadButton",
             "download_brick:DownloadProgress",
             "download_brick:DownloadList",
-            "lookupfp:FpLookupPanel",
+            "lookup_brick:LookupPanel",
         ):
             self.assertIn(sym, st["st_brick_verified_exports"])
 
@@ -92,7 +92,7 @@ class TestBrickPackages(unittest.TestCase):
         self.assertEqual(layout["schema"], "acs.studio.layout/1")
         self.assertEqual(len(layout["instances"]), 4)
         mounted_deps = {i["dep_name"] for i in layout["instances"]}
-        self.assertEqual(mounted_deps, {"download_brick", "lookupfp"})
+        self.assertEqual(mounted_deps, {"download_brick", "lookup_brick"})
         self.assertEqual(st["st_brick_active_subs"], 4)
         self.assertEqual(st["st_brick_total_callbacks"], 2)
         self.assertIn("inst-1:1", st["st_brick_instance_events"])
@@ -120,7 +120,7 @@ class TestBrickPackages(unittest.TestCase):
                 "components/DownloadButton.vue",
                 "components/DownloadProgress.vue",
                 "components/DownloadList.vue",
-                "components/FpLookupPanel.vue",
+                "components/LookupPanel.vue",
             ):
                 found = list(vue_root.rglob(Path(rel).name))
                 self.assertTrue(found, f"missing generated Vue SFC: {rel} under {vue_root}")
@@ -253,7 +253,7 @@ class TestBrickLifecycle(unittest.TestCase):
                 "2:send:0:HandleTab:bricks,"
                 "3:send:0:HandleComposerAdd:DownloadButton,"
                 "4:send:0:HandleComposerAdd:DownloadButton,"
-                "5:send:0:HandleComposerAdd:FpLookupPanel,"
+                "5:send:0:HandleComposerAdd:LookupPanel,"
                 "6:send:0:HandleBrickEvent:inst-1@1|submit|download,"
                 "7:send:0:HandleBrickEvent:inst-1@1|submit|download,"
                 "8:send:0:HandleBrickEvent:inst-3@3|lookup_source|zh-reference"
@@ -322,7 +322,7 @@ class TestBrickLifecycle(unittest.TestCase):
             script=(
                 "2:send:0:HandleTab:bricks,"
                 "3:send:0:HandleComposerAdd:DownloadList,"
-                "4:send:0:HandleComposerAdd:FpLookupPanel,"
+                "4:send:0:HandleComposerAdd:LookupPanel,"
                 "5:send:0:HandleComposerClose,"
                 "6:send:0:HandleBrickEvent:inst-1@1|select|stale_after_close,"
                 "7:send:0:HandleBrickEvent:inst-2@2|lookup_submit|stale_after_close"
@@ -460,13 +460,13 @@ class TestBrickLayout(unittest.TestCase):
         self.assertIn("inst-2:1", st["st_brick_instance_events"])
 
     def test_v03e_real_pointer_clicks_on_lookup_brick_and_undo(self):
-        """F-01: real clickmsg on rendered FpLookupPanel controls and ComposerPage Undo dispatches to App."""
+        """F-01: real clickmsg on rendered LookupPanel controls and ComposerPage Undo dispatches to App."""
         wl = get_wayland()
         _, _, _, ev = wl.run_window(
             app_root=REPO_ROOT,
             script=(
                 "2:send:0:HandleTab:bricks,"
-                "3:send:0:HandleComposerAdd:FpLookupPanel,"
+                "3:send:0:HandleComposerAdd:LookupPanel,"
                 "11:clickmsg:0:HandleRealLkSource,"
                 "13:clickmsg:0:HandleRealLkCopy,"
                 "15:clickmsg:0:HandleComposerUndo"
@@ -475,11 +475,30 @@ class TestBrickLayout(unittest.TestCase):
             min_frames=2,
         )
         st = parse_state_map(ev)
-        # 2 real FpLookupPanel clickmsg callbacks fired before Undo restored empty canvas!
+        # 2 real LookupPanel clickmsg callbacks fired before Undo restored empty canvas!
         self.assertEqual(st["st_brick_total_callbacks"], 2)
         self.assertEqual(st["st_brick_active_subs"], 0)
         self.assertEqual(st["st_brick_network_writes"], 0)
         self.assertEqual(st["st_brick_business_writes"], 0)
+
+    def test_v03g_legacy_fp_lookup_panel_draft_receives_real_callbacks(self):
+        """ACS-15 compat: legacy FpLookupPanel draft IDs still receive live pointer callbacks."""
+        wl = get_wayland()
+        _, _, _, ev = wl.run_window(
+            app_root=REPO_ROOT,
+            script=(
+                "2:send:0:HandleTab:bricks,"
+                "3:send:0:HandleComposerAdd:FpLookupPanel,"
+                "11:clickmsg:0:HandleRealLkSource,"
+                "13:clickmsg:0:HandleRealLkCopy"
+            ),
+            hold_ms=4500,
+            min_frames=2,
+        )
+        st = parse_state_map(ev)
+        self.assertEqual(st["st_brick_active_subs"], 1)
+        self.assertEqual(st["st_brick_total_callbacks"], 2)
+        self.assertIn("inst-1:2", st["st_brick_instance_events"])
 
     def test_v03c_narrow_window_focus_cycle_and_slot_rejection_preserves_instance(self):
         wl = get_wayland()
@@ -489,7 +508,7 @@ class TestBrickLayout(unittest.TestCase):
                 "2:send:0:HandleTab:bricks,"
                 "3:send:0:ToggleLayout,"
                 "4:send:0:HandleComposerAdd:DownloadList,"
-                "5:send:0:HandleComposerAdd:FpLookupPanel,"
+                "5:send:0:HandleComposerAdd:LookupPanel,"
                 "6:send:0:HandleComposerPrev,"
                 "7:send:0:HandleComposerMoveSlot:toolbar"
             ),

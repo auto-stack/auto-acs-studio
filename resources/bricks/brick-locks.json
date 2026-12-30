@@ -40,18 +40,18 @@
       ]
     },
     {
-      "dep_name": "lookupfp",
-      "package_name": "fpack",
+      "dep_name": "lookup_brick",
+      "package_name": "lookup-brick",
       "namespace": "lookup",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "source_repo": "auto-stack/auto-lookup",
-      "source_commit": "536787c",
+      "source_commit": "50607ab",
       "relative_path": "../auto-lookup/src/front/components",
       "host_contracts": [],
       "exports": [
         {
-          "symbol": "FpLookupPanel",
-          "file": "fp_lookup_panel.at",
+          "symbol": "LookupPanel",
+          "file": "lookup_panel.at",
           "capability_key": "quick-lookup",
           "kind": "real_export",
           "allowed_slots": ["main", "sidebar", "overlay"],
@@ -77,15 +77,15 @@
     },
     {
       "id": "lookup.panel.en_zh",
-      "base_symbol": "FpLookupPanel",
-      "dep_name": "lookupfp",
+      "base_symbol": "LookupPanel",
+      "dep_name": "lookup_brick",
       "kind": "prop_variant",
       "description": "English-Chinese lookup source preset (source='en-zh')."
     },
     {
       "id": "lookup.panel.zh_ref",
-      "base_symbol": "FpLookupPanel",
-      "dep_name": "lookupfp",
+      "base_symbol": "LookupPanel",
+      "dep_name": "lookup_brick",
       "kind": "prop_variant",
       "description": "Classical Chinese reference preset (source='zh-reference')."
     }
